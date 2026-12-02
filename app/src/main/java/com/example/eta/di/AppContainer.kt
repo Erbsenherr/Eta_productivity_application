@@ -51,6 +51,7 @@ import com.example.eta.data.local.MIGRATION_38_39
 import com.example.eta.data.local.MIGRATION_39_40
 import com.example.eta.data.local.MIGRATION_40_41
 import com.example.eta.data.local.MIGRATION_41_42
+import com.example.eta.data.local.MIGRATION_42_43
 import com.example.eta.data.local.MIGRATION_9_10
 import com.example.eta.data.repository.CalendarImportService
 import com.example.eta.data.repository.CalendarRepository
@@ -62,6 +63,7 @@ import com.example.eta.data.repository.DayClosingService
 import com.example.eta.data.repository.GrowthService
 import com.example.eta.data.repository.NoteRepository
 import com.example.eta.data.repository.RuleRepository
+import com.example.eta.data.repository.ContainerRepository
 import com.example.eta.data.repository.StopwatchRepository
 import com.example.eta.data.repository.SleepLogRepository
 import com.example.eta.data.repository.StreakRepository
@@ -117,7 +119,7 @@ class AppContainer(
                 EtaDatabase::class.java,
                 EtaDatabase.NAME,
             )
-            .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14, MIGRATION_14_15, MIGRATION_15_16, MIGRATION_16_17, MIGRATION_17_18, MIGRATION_18_19, MIGRATION_19_20, MIGRATION_20_21, MIGRATION_21_22, MIGRATION_22_23, MIGRATION_23_24, MIGRATION_24_25, MIGRATION_25_26, MIGRATION_26_27, MIGRATION_27_28, MIGRATION_28_29, MIGRATION_29_30, MIGRATION_30_31, MIGRATION_31_32, MIGRATION_32_33, MIGRATION_33_34, MIGRATION_34_35, MIGRATION_35_36, MIGRATION_36_37, MIGRATION_37_38, MIGRATION_38_39, MIGRATION_39_40, MIGRATION_40_41, MIGRATION_41_42)
+            .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14, MIGRATION_14_15, MIGRATION_15_16, MIGRATION_16_17, MIGRATION_17_18, MIGRATION_18_19, MIGRATION_19_20, MIGRATION_20_21, MIGRATION_21_22, MIGRATION_22_23, MIGRATION_23_24, MIGRATION_24_25, MIGRATION_25_26, MIGRATION_26_27, MIGRATION_27_28, MIGRATION_28_29, MIGRATION_29_30, MIGRATION_30_31, MIGRATION_31_32, MIGRATION_32_33, MIGRATION_33_34, MIGRATION_34_35, MIGRATION_35_36, MIGRATION_36_37, MIGRATION_37_38, MIGRATION_38_39, MIGRATION_39_40, MIGRATION_40_41, MIGRATION_41_42, MIGRATION_42_43)
             .build()
     }
 
@@ -244,8 +246,16 @@ class AppContainer(
     /** The notes of the Notiz-Merger. */
     val noteRepository: NoteRepository = NoteRepository(database.trackingDao(), clock)
 
+    /** Step 60: filling Container-Tasks. */
+    val containerRepository: ContainerRepository = ContainerRepository(
+        database.containerDao(),
+        database.plannedBlockDao(),
+        itemRepository,
+        clock,
+    )
+
     /** Step 53: the Regelwerk's rules. */
-    val ruleRepository: RuleRepository = RuleRepository(database.ruleDao(), planRepository, clock)
+    val ruleRepository: RuleRepository = RuleRepository(database.ruleDao(), planRepository, clock, database.commentDao())
     val stopwatchRepository: StopwatchRepository = StopwatchRepository(database.stopwatchDao(), clock)
 
     val reevaluationService: ReevaluationService = ReevaluationService(

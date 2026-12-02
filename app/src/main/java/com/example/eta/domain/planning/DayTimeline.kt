@@ -87,7 +87,9 @@ fun overlaps(fromA: Int, toA: Int, fromB: Int, toB: Int): Boolean = fromA < toB 
  * would be planned into a journey already under way.
  */
 fun PlannedBlock.overlaps(other: PlannedBlock): Boolean =
-    overlaps(
+    // Step 60: a ToDo assigned into a Container-Task lies inside its time by
+    // design, and is in nobody's way there.
+    containerId != other.id && other.containerId != id && overlaps(
         containerStartMinute(),
         containerEndMinute(),
         other.containerStartMinute(),
@@ -174,7 +176,9 @@ fun PlannedBlock.cancelledInAdvance(timeZone: TimeZone): Boolean {
  * anything ([cancelledInAdvance]).
  */
 fun BlockWithItem.cancellationCharged(timeZone: TimeZone): Boolean =
-    isCancelled() && !block.isExcused && !block.cancelledInAdvance(timeZone)
+    isCancelled() && !block.isExcused && !block.cancelledInAdvance(timeZone) &&
+        // Step 60: a ToDo inside a Container-Task — the container held the time.
+        block.containerId == null
 
 /**
  * Whether the day still counts these minutes as carried by the plan.

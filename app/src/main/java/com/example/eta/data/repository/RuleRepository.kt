@@ -1,6 +1,11 @@
 package com.example.eta.data.repository
 
 import com.example.eta.data.local.RuleDao
+import com.example.eta.data.local.CommentDao
+import com.example.eta.domain.model.CommentSubject
+import com.example.eta.domain.model.EvaluationUnit
+import com.example.eta.domain.model.SubjectComment
+import kotlinx.coroutines.flow.flowOf
 import com.example.eta.domain.model.ItemRole
 import com.example.eta.domain.model.Rule
 import com.example.eta.domain.model.RuleBreach
@@ -17,6 +22,9 @@ data class RuleDraft(
     val exception: String? = null,
     val consequence: String? = null,
     val consequenceOnFreeTime: Boolean = false,
+    /** Step 60: the evaluation cycle, every [evaluationEvery] [evaluationUnit]s; null for none. */
+    val evaluationEvery: Int? = null,
+    val evaluationUnit: EvaluationUnit? = null,
 )
 
 /** The rules of the Regelwerk — see [Rule] — and the breaches reported (step 57). */
@@ -24,7 +32,36 @@ class RuleRepository(
     private val dao: RuleDao,
     private val planRepository: PlanRepository,
     private val clock: Clock = Clock.System,
+    /** Step 60: comments on rules and contracts, and a rule's evaluations. */
+    private val commentDao: CommentDao? = null,
 ) {
+
+    fun observeComments(): Flow<List<SubjectComment>> = commentDao?.observeAll() ?: flowOf(emptyList())
+
+    /**
+     * A comment on a rule or a contract, about [date]. [evaluation] marks the
+     * feedback a rule's cycle asked for, which starts its next cycle. Blank
+     * text writes nothing.
+     */
+    suspend fun comment(subject: CommentSubject, subjectId: String, date: LocalDate, text: String, evaluation: Boolean) {
+        val dao = commentDao ?: return
+        val trimmed = text.trim()
+        if (trimmed.isEmpty()) return
+        dao.upsert(
+            SubjectComment(
+                subject = subject,
+                subjectId = subjectId,
+                date = date,
+                text = trimmed,
+                evaluation = evaluation,
+                createdAt = clock.now(),
+            ),
+        )
+    }
+
+    suspend fun deleteComment(id: String) {
+        commentDao?.delete(id)
+    }
 
     fun observe(): Flow<List<Rule>> = dao.observeAll()
 
@@ -43,6 +80,8 @@ class RuleRepository(
                 consequence = consequence,
                 // Nothing to tie to the free time without a consequence to say.
                 consequenceOnFreeTime = draft.consequenceOnFreeTime && consequence != null,
+                evaluationEvery = draft.evaluationEvery?.takeIf { it > 0 && draft.evaluationUnit != null },
+                evaluationUnit = draft.evaluationUnit.takeIf { (draft.evaluationEvery ?: 0) > 0 },
                 updatedAt = now,
             )
         }
@@ -66,6 +105,7 @@ class RuleRepository(
     /** A rule and every breach reported of it. */
     suspend fun delete(id: String) {
         dao.deleteBreachesOf(id)
+        commentDao?.deleteFor(id)
         dao.delete(id)
     }
 

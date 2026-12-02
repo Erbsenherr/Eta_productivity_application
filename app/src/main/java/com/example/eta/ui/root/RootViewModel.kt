@@ -48,6 +48,8 @@ class RootViewModel(
      */
     fun rescheduleAlarms() {
         viewModelScope.launch {
+            // Step 60: the planning blocks, for a setup from before they existed.
+            setupRepository.syncPlanningItems()
             scheduleMaintenance.topUp()
             // The devaluation is a fact about the calendar, so it lands on the
             // first launch after its day rather than waiting for a screen visit.

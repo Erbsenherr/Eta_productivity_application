@@ -7,6 +7,9 @@ import androidx.room3.migration.Migration
 import androidx.sqlite.SQLiteConnection
 import androidx.sqlite.execSQL
 import com.example.eta.domain.model.CalendarEvent
+import com.example.eta.domain.model.ContainerFill
+import com.example.eta.domain.model.ContainerStep
+import com.example.eta.domain.model.SubjectComment
 import com.example.eta.domain.model.CalendarSource
 import com.example.eta.domain.model.ConflictDismissal
 import com.example.eta.domain.model.Contract
@@ -61,8 +64,11 @@ import com.example.eta.domain.model.StopwatchTime
         Rule::class,
         StopwatchTime::class,
         RuleBreach::class,
+        ContainerFill::class,
+        ContainerStep::class,
+        SubjectComment::class,
     ],
-    version = 42,
+    version = 43,
     exportSchema = true,
 )
 @ColumnTypeConverters(Converters::class)
@@ -85,6 +91,8 @@ abstract class EtaDatabase : RoomDatabase() {
     abstract fun streakDao(): StreakDao
     abstract fun ruleDao(): RuleDao
     abstract fun stopwatchDao(): StopwatchDao
+    abstract fun containerDao(): ContainerDao
+    abstract fun commentDao(): CommentDao
     abstract fun resetDao(): ResetDao
 
     companion object {
@@ -1172,6 +1180,42 @@ val MIGRATION_40_41 = object : Migration(40, 41) {
  * Step 59: the hour gone to bed, with the bedtime and tolerance it was given
  * under, for graded points; and "Sich der Task verschreiben" on a block.
  */
+/**
+ * Step 60: the planning phases as blocks (`planningDuration`), a rule's
+ * evaluation cycle and the comments on rules and contracts, and Container-Tasks
+ * (`items.containerKind`, `planned_blocks.containerId`, their fillings).
+ */
+val MIGRATION_42_43 = object : Migration(42, 43) {
+    override suspend fun migrate(connection: SQLiteConnection) {
+        connection.execSQL("ALTER TABLE `user_setup` ADD COLUMN `planningDuration` INTEGER NOT NULL DEFAULT 900")
+        connection.execSQL("ALTER TABLE `rules` ADD COLUMN `evaluationEvery` INTEGER")
+        connection.execSQL("ALTER TABLE `rules` ADD COLUMN `evaluationUnit` TEXT")
+        connection.execSQL("ALTER TABLE `items` ADD COLUMN `containerKind` TEXT")
+        connection.execSQL("ALTER TABLE `planned_blocks` ADD COLUMN `containerId` TEXT")
+        connection.execSQL(
+            "CREATE TABLE IF NOT EXISTS `container_fills` (`blockId` TEXT NOT NULL, " +
+                "`description` TEXT NOT NULL, `routine` INTEGER NOT NULL, `filledAt` INTEGER NOT NULL, " +
+                "`updatedAt` INTEGER NOT NULL, PRIMARY KEY(`blockId`))",
+        )
+        connection.execSQL(
+            "CREATE TABLE IF NOT EXISTS `container_steps` (`id` TEXT NOT NULL, `blockId` TEXT NOT NULL, " +
+                "`position` INTEGER NOT NULL, `name` TEXT NOT NULL, `checkedAt` INTEGER, " +
+                "`createdAt` INTEGER NOT NULL, PRIMARY KEY(`id`))",
+        )
+        connection.execSQL(
+            "CREATE INDEX IF NOT EXISTS `index_container_steps_blockId` ON `container_steps` (`blockId`)",
+        )
+        connection.execSQL(
+            "CREATE TABLE IF NOT EXISTS `subject_comments` (`id` TEXT NOT NULL, `subject` TEXT NOT NULL, " +
+                "`subjectId` TEXT NOT NULL, `date` TEXT NOT NULL, `text` TEXT NOT NULL, " +
+                "`evaluation` INTEGER NOT NULL, `createdAt` INTEGER NOT NULL, PRIMARY KEY(`id`))",
+        )
+        connection.execSQL(
+            "CREATE INDEX IF NOT EXISTS `index_subject_comments_subjectId` ON `subject_comments` (`subjectId`)",
+        )
+    }
+}
+
 val MIGRATION_41_42 = object : Migration(41, 42) {
     override suspend fun migrate(connection: SQLiteConnection) {
         connection.execSQL("ALTER TABLE `sleep_logs` ADD COLUMN `bedAt` INTEGER")

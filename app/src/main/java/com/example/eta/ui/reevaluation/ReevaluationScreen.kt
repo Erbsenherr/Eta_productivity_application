@@ -41,6 +41,7 @@ import com.example.eta.alarm.EtaSound
 import com.example.eta.data.local.BlockWithItem
 import com.example.eta.data.repository.RewardOutlook
 import com.example.eta.domain.model.REWARD_EPSILON
+import com.example.eta.domain.model.CommentSubject
 import com.example.eta.domain.model.Reward
 import com.example.eta.ui.components.LocalPointsVisible
 import com.example.eta.ui.components.ReportToTutorial
@@ -112,6 +113,7 @@ fun ReevaluationScreen(
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val journal by viewModel.journal.collectAsStateWithLifecycle()
+    val comments by viewModel.comments.collectAsStateWithLifecycle()
     // Two pages come and go. The settlement is points and nothing else, so it
     // is not shown while the points system is out of sight — it is still booked,
     // by "Abschließen", exactly as before. And the Belohn-o-mat has a page only
@@ -209,6 +211,8 @@ fun ReevaluationScreen(
                             // Step 59: a word on how today went against the usual.
                             state.mood?.let { AffirmationBox(it, seed = state.date.toEpochDays().toInt()) }
                             JournalStep(journal, viewModel::answer)
+                            // Step 60: a word on every rule and contract.
+                            CommentsStep(state.commentTargets, comments, viewModel::comment)
                         }
                         Step.RECURRING -> RecurringStep(state, viewModel)
                     }
@@ -1202,6 +1206,53 @@ private fun JournalStep(answers: Map<String, String>, onAnswer: (String, String)
                         onValueChange = { onAnswer(JournalQuestions.PLAN_CHANGE, it) },
                         singleLine = false,
                     )
+                }
+            }
+        }
+    }
+}
+
+/**
+ * Step 60: a comment section for every rule and every running contract. All
+ * optional; a rule whose evaluation cycle has come round says so at the top,
+ * and what is written for it counts as its evaluation.
+ */
+@Composable
+private fun CommentsStep(
+    targets: List<CommentTarget>,
+    comments: Map<String, String>,
+    onComment: (String, String) -> Unit,
+) {
+    if (targets.isEmpty()) return
+    EtaSurface(modifier = Modifier.fillMaxWidth()) {
+        Column(verticalArrangement = Arrangement.spacedBy(EtaTheme.spacing.lg)) {
+            EtaText(text = "Regeln und Verträge", style = EtaTheme.typography.heading)
+            EtaText(
+                text = "Ein Kommentar zu jeder Regel und jedem Vertrag — alles freiwillig, " +
+                    "abgelegt mit Datum.",
+                style = EtaTheme.typography.caption,
+                color = EtaTheme.colors.textMuted,
+            )
+            targets.forEach { target ->
+                key(target.id) {
+                    EtaField(
+                        label = when (target.subject) {
+                            CommentSubject.RULE -> "Regel: ${target.title}"
+                            CommentSubject.CONTRACT -> "Vertrag: ${target.title}"
+                        },
+                        hint = if (target.due) {
+                            "Evaluation fällig — wie läuft es mit dieser Regel?"
+                        } else {
+                            null
+                        },
+                    ) {
+                        EtaTextField(
+                            value = comments[target.id].orEmpty(),
+                            onValueChange = { onComment(target.id, it) },
+                            placeholder = if (target.due) "Dein Feedback zur Regel" else "Kommentar (optional)",
+                            singleLine = false,
+                        )
+                    }
                 }
             }
         }

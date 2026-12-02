@@ -70,6 +70,8 @@ data class ItemExtras(
     val rhythm: Rhythm? = null,
     /** "Ultra-High" — see [Item.ultraHigh]. A ToDo's; the form asks it under the priority. */
     val ultraHigh: Boolean = false,
+    /** Step 60: a Container-Task — see [Item.containerKind]. A standing task's. */
+    val container: ContainerKind? = null,
 ) {
     val hasPomodoro: Boolean get() = pomodoroWork != null && pomodoroPause != null
 
@@ -93,6 +95,7 @@ data class ItemExtras(
             color = item.color,
             rhythm = item.recurrenceRule?.let(Rhythm::of),
             ultraHigh = item.ultraHigh,
+            container = item.containerKind,
         )
     }
 }
@@ -112,6 +115,8 @@ fun Item.withExtras(extras: ItemExtras): Item = copy(
     color = extras.color,
     // A standing task has no revolver to jump in.
     ultraHigh = extras.ultraHigh && recurrenceRule == null,
+    // A container is a standing task's placeholder; a ToDo has nothing to fill.
+    containerKind = extras.container.takeIf { recurrenceRule != null || type == ItemType.RECURRING },
 ).withQuantity(extras.quantity).withTimer(extras.timer)
 
 /**

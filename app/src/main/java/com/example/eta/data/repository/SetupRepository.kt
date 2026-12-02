@@ -13,6 +13,8 @@ import com.example.eta.domain.setup.SETUP_ID
 import com.example.eta.domain.setup.SETUP_ITEM_ID_PREFIX
 import com.example.eta.domain.setup.UserSetup
 import com.example.eta.domain.setup.recurringItems
+import com.example.eta.domain.setup.planningItems
+import com.example.eta.domain.setup.isPlanningDefinition
 import kotlin.time.Clock
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
@@ -123,6 +125,32 @@ class SetupRepository(
         itemDao.upsertAll(generated + obsolete)
         steps.forEach { (routine, list) -> if (list != null) saveRoutineSteps(routine, list.drafts()) }
         recurringTaskService.relayOccurrences((generated + obsolete).map { it.id })
+    }
+
+    /**
+     * Lays the planning blocks down where the setup asks for them and they are
+     * missing or out of date (step 60) — for a setup stored before they
+     * existed, which no save of the settings has touched since. Cheap and
+     * idempotent: called on every app start.
+     */
+    suspend fun syncPlanningItems() {
+        val setup = setupDao.find(SETUP_ID) ?: return
+        val now = clock.now()
+        val existing = itemDao.findByIdPrefix(SETUP_ITEM_ID_PREFIX)
+            .filter { isPlanningDefinition(it.id) }
+            .associateBy { it.id }
+        val wanted = setup.planningItems(now)
+        val changed = wanted.filter { item ->
+            val old = existing[item.id]
+            old == null || old.completedAt != null || old.startTime != item.startTime ||
+                old.estimatedDuration != item.estimatedDuration || old.recurrenceRule != item.recurrenceRule
+        }.map { item -> existing[item.id]?.let { item.copy(createdAt = it.createdAt) } ?: item }
+        val obsolete = existing.values
+            .filter { old -> wanted.none { it.id == old.id } && old.completedAt == null }
+            .map { it.copy(completedAt = now, updatedAt = now) }
+        if (changed.isEmpty() && obsolete.isEmpty()) return
+        itemDao.upsertAll(changed + obsolete)
+        recurringTaskService.relayOccurrences((changed + obsolete).map { it.id })
     }
 
     /**

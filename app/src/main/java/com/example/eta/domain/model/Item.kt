@@ -199,6 +199,11 @@ data class Item(
      * the one it has, and this only says it is not to wait for its turn.
      */
     val ultraHigh: Boolean = false,
+    /**
+     * Step 60: a Container-Task — a standing task that is a placeholder, filled
+     * the evening before for the next day. Null for every other task.
+     */
+    val containerKind: ContainerKind? = null,
     /** SPEND only, signed: Custom Earn is positive (+1.5/h), Custom Spend negative (-5/h). */
     val pointsPerHour: Double? = null,
     /**

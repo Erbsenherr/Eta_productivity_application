@@ -3,6 +3,7 @@ package com.example.eta.domain
 import com.example.eta.domain.model.RecurrenceRule
 import com.example.eta.domain.planning.nextWake
 import com.example.eta.domain.planning.sleepStretches
+import com.example.eta.domain.setup.isPlanningDefinition
 import com.example.eta.domain.setup.DEFAULT_WEEKEND
 import com.example.eta.domain.setup.MealPlan
 import com.example.eta.domain.setup.NightTimes
@@ -103,7 +104,7 @@ class WeekendNightTest {
     @Test
     fun `every night gets its own winding down and morning`() {
         val items = lateWeekend.recurringItems(now)
-        val owned = items.filter { isOwnedBySettings(it.id) }
+        val owned = items.filter { isOwnedBySettings(it.id) && !isPlanningDefinition(it.id) }
 
         assertEquals(14, owned.size)
         assertEquals(owned.size, owned.map { it.id }.toSet().size)
@@ -127,7 +128,7 @@ class WeekendNightTest {
 
     @Test
     fun `with every night alike the two stay single daily tasks`() {
-        val owned = draft.recurringItems(now).filter { isOwnedBySettings(it.id) }
+        val owned = draft.recurringItems(now).filter { isOwnedBySettings(it.id) && !isPlanningDefinition(it.id) }
         assertEquals(setOf("setup:bedprep", "setup:morning"), owned.map { it.id }.toSet())
         assertTrue(owned.all { it.recurrenceRule == RecurrenceRule.Daily })
         assertFalse(isOwnedBySettings("setup:sport-tuesday"))
@@ -151,7 +152,7 @@ class WeekendNightTest {
     @Test
     fun `a skipped page lays nothing down and collides with nothing`() {
         val everything = draft.skipping(SetupPart.entries.toSet())
-        val names = everything.recurringItems(now).map { it.name }.toSet()
+        val names = everything.recurringItems(now).filterNot { isPlanningDefinition(it.id) }.map { it.name }.toSet()
 
         assertEquals(setOf(SetupLabels.BED_PREP, SetupLabels.MORNING), names)
         assertEquals(emptyList<Any>(), everything.conflicts())

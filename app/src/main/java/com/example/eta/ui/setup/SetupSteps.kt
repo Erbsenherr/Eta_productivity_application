@@ -1125,6 +1125,19 @@ fun PlanningStep(draft: UserSetup, onChange: OnSetupChange) {
                     onValueChange = { time -> onChange { it.copy(weeklyPlanningTime = time) } },
                 )
             }
+            // Step 60: a planning phase is a stretch of time, not a moment.
+            EtaField(
+                label = "Dauer einer Planung",
+                hint = "Steht als »Tagesplanung« / »Wochenplanung« im Plan, ab der Uhrzeit " +
+                    "oben. 0 legt keinen Block an.",
+            ) {
+                EtaDurationPicker(
+                    value = draft.planningDuration,
+                    onValueChange = { length -> onChange { it.copy(planningDuration = length) } },
+                    step = 5.minutes,
+                    precise = true,
+                )
+            }
         }
     }
 }

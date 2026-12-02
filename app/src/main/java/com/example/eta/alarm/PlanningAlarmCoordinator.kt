@@ -68,10 +68,11 @@ class PlanningAlarmCoordinator(
         if (next == null) scheduler.cancel(phase) else scheduler.schedule(phase, next)
     }
 
-    fun snooze(phase: PlanningPhase) {
+    /** Asked again in [minutes] — five when none were chosen. */
+    fun snooze(phase: PlanningPhase, minutes: Int? = null) {
         if (!enabled) return
         PlanningNotifications.dismiss(context, phase)
-        scheduler.schedule(phase, snoozedFrom(clock.now()))
+        scheduler.schedule(phase, snoozedFrom(clock.now(), minutes))
     }
 
     /** The "NOTFALL": pushed back by a number of hours the user names. */

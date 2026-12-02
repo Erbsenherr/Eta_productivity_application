@@ -24,6 +24,15 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.eta.data.repository.RuleDraft
 import com.example.eta.domain.model.Rule
+import com.example.eta.domain.model.CommentSubject
+import com.example.eta.domain.model.EvaluationUnit
+import com.example.eta.domain.model.SubjectComment
+import com.example.eta.domain.rules.cycleLabel
+import com.example.eta.domain.rules.nextEvaluation
+import com.example.eta.ui.components.EtaStepper
+import com.example.eta.ui.format.formatLong
+import androidx.compose.ui.unit.dp
+import kotlinx.datetime.LocalDate
 import com.example.eta.ui.attributes.CheckRow
 import com.example.eta.ui.components.ConfirmDialog
 import com.example.eta.ui.components.EtaButton
@@ -50,8 +59,12 @@ private data class Editing(val rule: Rule?)
 @Composable
 fun RulesScreen(viewModel: RulesViewModel) {
     val rules by viewModel.rules.collectAsStateWithLifecycle()
+    val comments by viewModel.comments.collectAsStateWithLifecycle()
     var editing by remember { mutableStateOf<Editing?>(null) }
     var deleting by remember { mutableStateOf<Rule?>(null) }
+    // Step 60: feedback being attached to a rule.
+    var commenting by remember { mutableStateOf<Rule?>(null) }
+    val today = viewModel.today()
 
     EtaScreen(bottomInset = false) {
         Column(
@@ -86,7 +99,16 @@ fun RulesScreen(viewModel: RulesViewModel) {
             // Keyed by id: an unfolded answer belongs to its rule, not to a slot.
             rules.forEach { rule ->
                 key(rule.id) {
-                    RuleCard(rule = rule, onLongPress = { editing = Editing(rule) })
+                    RuleCard(
+                        rule = rule,
+                        comments = comments.filter {
+                            it.subject == CommentSubject.RULE && it.subjectId == rule.id
+                        },
+                        nextEvaluation = rule.nextEvaluation(comments, viewModel.zone),
+                        today = today,
+                        onLongPress = { editing = Editing(rule) },
+                        onComment = { commenting = rule },
+                    )
                 }
             }
         }
@@ -109,6 +131,17 @@ fun RulesScreen(viewModel: RulesViewModel) {
         )
     }
 
+    commenting?.let { rule ->
+        RuleFeedbackDialog(
+            rule = rule,
+            onDismiss = { commenting = null },
+            onSave = { text, evaluation ->
+                viewModel.comment(rule.id, text, evaluation)
+                commenting = null
+            },
+        )
+    }
+
     // Asked by the screen, not inside the editor: a window on top of a window.
     deleting?.let { rule ->
         ConfirmDialog(
@@ -126,7 +159,14 @@ fun RulesScreen(viewModel: RulesViewModel) {
 
 /** One rule: the question, and the answer under it once tapped. */
 @Composable
-private fun RuleCard(rule: Rule, onLongPress: () -> Unit) {
+private fun RuleCard(
+    rule: Rule,
+    comments: List<SubjectComment>,
+    nextEvaluation: LocalDate?,
+    today: LocalDate,
+    onLongPress: () -> Unit,
+    onComment: () -> Unit,
+) {
     var open by rememberSaveable(rule.id) { mutableStateOf(false) }
     // Through State: `pointerInput` keeps the lambda it launched with.
     val latestOnLongPress by rememberUpdatedState(onLongPress)
@@ -175,6 +215,37 @@ private fun RuleCard(rule: Rule, onLongPress: () -> Unit) {
                         color = EtaTheme.colors.signalRed,
                     )
                 }
+                // Step 60: the cycle, and what was said about the rule.
+                val every = rule.evaluationEvery
+                val unit = rule.evaluationUnit
+                if (every != null && unit != null && nextEvaluation != null) {
+                    EtaText(
+                        text = "Evaluation ${cycleLabel(every, unit)} · " +
+                            if (nextEvaluation <= today) "heute Abend fällig" else "nächste am ${nextEvaluation.formatLong()}",
+                        style = EtaTheme.typography.caption,
+                        color = if (nextEvaluation <= today) EtaTheme.colors.warning else EtaTheme.colors.textSecondary,
+                    )
+                }
+                comments.take(COMMENTS_SHOWN).forEach { comment ->
+                    EtaText(
+                        text = "${comment.date.formatLong()}${if (comment.evaluation) " · Evaluation" else ""}: " +
+                            comment.text,
+                        style = EtaTheme.typography.caption,
+                        color = EtaTheme.colors.textSecondary,
+                    )
+                }
+                if (comments.size > COMMENTS_SHOWN) {
+                    EtaText(
+                        text = "+${comments.size - COMMENTS_SHOWN} ältere",
+                        style = EtaTheme.typography.caption,
+                        color = EtaTheme.colors.textMuted,
+                    )
+                }
+                EtaButton(
+                    text = "Feedback anhängen",
+                    style = EtaButtonStyle.Secondary,
+                    onClick = onComment,
+                )
             }
         }
     }
@@ -194,6 +265,8 @@ private fun RuleEditDialog(
     var exception by remember(rule?.id) { mutableStateOf(rule?.exception.orEmpty()) }
     var consequence by remember(rule?.id) { mutableStateOf(rule?.consequence.orEmpty()) }
     var onFreeTime by remember(rule?.id) { mutableStateOf(rule?.consequenceOnFreeTime ?: false) }
+    var cycleEvery by remember(rule?.id) { mutableStateOf(rule?.evaluationEvery) }
+    var cycleUnit by remember(rule?.id) { mutableStateOf(rule?.evaluationUnit ?: EvaluationUnit.WEEKS) }
 
     EtaDialog(title = if (rule == null) "Neue Regel" else "Regel bearbeiten", onDismiss = onDismiss) {
         EtaField(label = "Frage") {
@@ -239,6 +312,33 @@ private fun RuleEditDialog(
                     "die Konsequenz als Notiz.",
             )
         }
+        // Step 60: how often the evening asks what became of the rule.
+        CheckRow(
+            checked = cycleEvery != null,
+            onCheckedChange = { cycleEvery = if (it) 1 else null },
+            label = "Evaluationszyklus",
+            hint = "Bittet dich am Abend in diesem Abstand um Feedback zu der Regel. Feedback " +
+                "aus dem Regelwerk-Reiter zählt auch und startet den Zyklus neu.",
+        )
+        cycleEvery?.let { every ->
+            Column(verticalArrangement = Arrangement.spacedBy(EtaTheme.spacing.sm)) {
+                EtaStepper(
+                    value = cycleLabel(every, cycleUnit),
+                    valueWidth = 140.dp,
+                    onDecrement = { cycleEvery = (every - 1).coerceAtLeast(1) },
+                    onIncrement = { cycleEvery = (every + 1).coerceAtMost(MAX_CYCLE) },
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(EtaTheme.spacing.sm)) {
+                    EvaluationUnit.entries.forEach { unit ->
+                        EtaButton(
+                            text = unit.plural,
+                            style = if (unit == cycleUnit) EtaButtonStyle.Primary else EtaButtonStyle.Secondary,
+                            onClick = { cycleUnit = unit },
+                        )
+                    }
+                }
+            }
+        }
         Row(horizontalArrangement = Arrangement.spacedBy(EtaTheme.spacing.sm)) {
             if (onDelete != null) {
                 EtaButton(text = "Löschen", style = EtaButtonStyle.Secondary, onClick = onDelete)
@@ -250,8 +350,71 @@ private fun RuleEditDialog(
                 text = "Sichern",
                 enabled = question.isNotBlank(),
                 onClick = {
-                    onSave(RuleDraft(question, answer, exception, consequence, onFreeTime))
+                    onSave(
+                        RuleDraft(
+                            question,
+                            answer,
+                            exception,
+                            consequence,
+                            onFreeTime,
+                            evaluationEvery = cycleEvery,
+                            evaluationUnit = cycleUnit.takeIf { cycleEvery != null },
+                        ),
+                    )
                 },
+            )
+        }
+    }
+}
+
+/** How many comments a rule's card lists. */
+private const val COMMENTS_SHOWN = 5
+
+/** The longest cycle the stepper offers, in its unit. */
+private const val MAX_CYCLE = 52
+
+/**
+ * Feedback on a rule, attached in the tab (step 60). For a rule with a cycle
+ * it counts as the evaluation unless unticked, and starts the next cycle.
+ */
+@Composable
+private fun RuleFeedbackDialog(
+    rule: Rule,
+    onDismiss: () -> Unit,
+    onSave: (text: String, evaluation: Boolean) -> Unit,
+) {
+    var text by remember(rule.id) { mutableStateOf("") }
+    val hasCycle = rule.evaluationEvery != null
+    var evaluation by remember(rule.id) { mutableStateOf(hasCycle) }
+
+    EtaDialog(title = "Feedback zur Regel", onDismiss = onDismiss) {
+        EtaText(
+            text = rule.question,
+            style = EtaTheme.typography.bodyStrong,
+        )
+        EtaField(label = "Wie läuft es mit dieser Regel?") {
+            EtaTextField(
+                value = text,
+                onValueChange = { text = it },
+                placeholder = "Hält sie? Muss sie angepasst werden?",
+                singleLine = false,
+            )
+        }
+        if (hasCycle) {
+            CheckRow(
+                checked = evaluation,
+                onCheckedChange = { evaluation = it },
+                label = "Als Evaluation werten",
+                hint = "Startet den Evaluationszyklus neu.",
+            )
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(EtaTheme.spacing.sm)) {
+            EtaButton(text = "Abbrechen", style = EtaButtonStyle.Secondary, onClick = onDismiss)
+            Spacer(Modifier.weight(1f))
+            EtaButton(
+                text = "Sichern",
+                enabled = text.isNotBlank(),
+                onClick = { onSave(text, evaluation) },
             )
         }
     }

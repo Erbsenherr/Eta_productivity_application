@@ -6,6 +6,8 @@ import com.example.eta.data.repository.RuleDraft
 import com.example.eta.data.repository.RuleRepository
 import com.example.eta.domain.model.Rule
 import com.example.eta.domain.model.RuleBreach
+import com.example.eta.domain.model.CommentSubject
+import com.example.eta.domain.model.SubjectComment
 import com.example.eta.domain.rules.ActiveConsequence
 import com.example.eta.domain.rules.consequencesOn
 import com.example.eta.domain.rules.freeTimeConsequenceDays
@@ -46,6 +48,26 @@ class RulesViewModel(
 
     val rules: StateFlow<List<Rule>> = ruleRepository.observe()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    /** Step 60: every comment on a rule or contract, newest first. */
+    val comments: StateFlow<List<SubjectComment>> = ruleRepository.observeComments()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    /** Today, for what is due — read each time, like [stateOf]. */
+    fun today(): LocalDate = clock.todayIn(timeZone)
+
+    val zone: TimeZone get() = timeZone
+
+    /** Feedback attached to a rule in the tab (step 60), about today. */
+    fun comment(ruleId: String, text: String, evaluation: Boolean) {
+        viewModelScope.launch {
+            ruleRepository.comment(CommentSubject.RULE, ruleId, clock.todayIn(timeZone), text, evaluation)
+        }
+    }
+
+    fun deleteComment(id: String) {
+        viewModelScope.launch { ruleRepository.deleteComment(id) }
+    }
 
     val state: StateFlow<RulebookState> = combine(
         ruleRepository.observe(),

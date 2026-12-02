@@ -1,5 +1,11 @@
 package com.example.eta.ui.reevaluation
 
+import com.example.eta.data.repository.RuleRepository
+import com.example.eta.data.repository.ContractRepository
+import com.example.eta.data.repository.SetupRepository
+import com.example.eta.domain.model.CommentSubject
+import com.example.eta.domain.rules.evaluationDue
+import kotlinx.coroutines.flow.first
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.eta.data.local.BlockWithItem
@@ -78,9 +84,22 @@ data class RemainderOffer(
     val createdItem: Item? = null,
 )
 
+/**
+ * A rule or a contract the journal page offers a comment on (step 60).
+ * [due] says the rule's evaluation cycle asks for feedback tonight.
+ */
+data class CommentTarget(
+    val subject: CommentSubject,
+    val id: String,
+    val title: String,
+    val due: Boolean = false,
+)
+
 data class ReevaluationUiState(
     val date: LocalDate,
     val blocks: List<BlockWithItem> = emptyList(),
+    /** Step 60: the rules and contracts the journal page has a comment field for. */
+    val commentTargets: List<CommentTarget> = emptyList(),
     /**
      * Step 59: blocks committed to on an earlier evening and not settled yet —
      * "Verzögerte Tasks". Each wants an answer tonight: done, or not.
@@ -152,8 +171,16 @@ class ReevaluationViewModel(
     private val dayClosingService: DayClosingService,
     private val subtaskRepository: SubtaskRepository,
     private val clock: Clock = Clock.System,
-    timeZone: TimeZone = TimeZone.currentSystemDefault(),
+    private val timeZone: TimeZone = TimeZone.currentSystemDefault(),
+    /** Step 60: the comments on rules and contracts; null offers none (the tutorial). */
+    private val ruleRepository: RuleRepository? = null,
+    private val contractRepository: ContractRepository? = null,
+    private val setupRepository: SetupRepository? = null,
 ) : ViewModel() {
+
+    /** Step 60: what was written about each rule or contract tonight, by its id. */
+    private val _comments = MutableStateFlow<Map<String, String>>(emptyMap())
+    val comments: StateFlow<Map<String, String>> = _comments.asStateFlow()
 
     /** The day being closed is today; the planner then plans tomorrow. */
     val date: LocalDate = clock.todayIn(timeZone)
@@ -206,8 +233,10 @@ class ReevaluationViewModel(
                     },
                 )
             }
+            val targets = commentTargets()
             _state.update {
                 it.copy(
+                    commentTargets = targets,
                     blocks = blocks,
                     deferred = deferred,
                     mood = moodOf(dayReview(blocks, before)),
@@ -427,6 +456,47 @@ class ReevaluationViewModel(
         _journal.update { it + (question to answer) }
     }
 
+    /** Step 60: a comment on a rule or a contract, kept until the evening is settled. */
+    fun comment(targetId: String, text: String) {
+        _comments.update { it + (targetId to text) }
+    }
+
+    /**
+     * The rules (with the Regelwerk on) and the running contracts (with the
+     * contracts on), due evaluations first.
+     */
+    private suspend fun commentTargets(): List<CommentTarget> {
+        val setup = setupRepository?.find() ?: return emptyList()
+        val rules = ruleRepository?.takeIf { setup.rulebook }?.let { repository ->
+            val rules = repository.observe().first()
+            val comments = repository.observeComments().first()
+            rules.map { rule ->
+                CommentTarget(
+                    subject = CommentSubject.RULE,
+                    id = rule.id,
+                    title = rule.question,
+                    due = rule.evaluationDue(date, comments, timeZone),
+                )
+            }
+        }.orEmpty()
+        val contracts = contractRepository?.takeIf { setup.contracts }
+            ?.findRunning()
+            ?.map { CommentTarget(CommentSubject.CONTRACT, it.id, it.title) }
+            .orEmpty()
+        return rules.sortedByDescending { it.due } + contracts
+    }
+
+    /** Writes tonight's comments; a due rule's counts as its evaluation. */
+    private suspend fun saveComments() {
+        val repository = ruleRepository ?: return
+        val targets = _state.value.commentTargets.associateBy { it.id }
+        _comments.value.forEach { (id, text) ->
+            val target = targets[id] ?: return@forEach
+            repository.comment(target.subject, id, date, text, evaluation = target.due)
+        }
+        _comments.value = emptyMap()
+    }
+
     /** Retiring a recurring definition the review found obsolete. */
     fun retireRecurring(item: Item) {
         viewModelScope.launch {
@@ -446,6 +516,7 @@ class ReevaluationViewModel(
                 journal = _journal.value,
                 restartStreaks = state.restarts.filterValues { it }.keys,
             )
+            saveComments()
             _state.update { it.copy(settled = settlement) }
             onDone()
         }

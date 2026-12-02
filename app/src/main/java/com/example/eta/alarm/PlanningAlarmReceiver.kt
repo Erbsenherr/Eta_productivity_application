@@ -27,7 +27,10 @@ class PlanningAlarmReceiver : BroadcastReceiver() {
         val coordinator = app.container.planningAlarmCoordinator
 
         when (intent.action) {
-            PlanningAlarmContract.ACTION_SNOOZE -> coordinator.snooze(phase)
+            PlanningAlarmContract.ACTION_SNOOZE -> coordinator.snooze(
+                phase,
+                intent.getIntExtra(PlanningAlarmContract.EXTRA_SNOOZE_MINUTES, 0).takeIf { it > 0 },
+            )
 
             PlanningAlarmContract.ACTION_RING -> {
                 val pending = goAsync()

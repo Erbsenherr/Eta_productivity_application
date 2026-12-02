@@ -368,6 +368,16 @@ class ReevaluationService(
         return amount
     }
 
-    suspend fun blocksOf(date: LocalDate): List<BlockWithItem> =
-        blockDao.findForDateWithItems(date)
+    suspend fun blocksOf(date: LocalDate): List<BlockWithItem> {
+        val blocks = blockDao.findForDateWithItems(date)
+        // Step 60: a planning block is done by being in the evening's
+        // reevaluation — it is what is happening — and asks nothing of it.
+        val planning = blocks.filter { it.item.role == ItemRole.PLANNING && it.block.isOpen }
+        if (planning.isEmpty()) return blocks
+        val now = clock.now()
+        planning.forEach { entry ->
+            blockDao.upsert(entry.block.copy(completedAt = now, updatedAt = now))
+        }
+        return blockDao.findForDateWithItems(date)
+    }
 }

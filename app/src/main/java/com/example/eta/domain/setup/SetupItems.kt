@@ -29,7 +29,11 @@ private fun setupId(key: String) = SETUP_ITEM_ID_PREFIX + key
  * not a task. Saving the settings regenerates exactly these, and nothing else —
  * see [isOwnedBySettings].
  */
-private val SETTINGS_OWNED_KEYS = listOf("bedprep", "morning")
+private val SETTINGS_OWNED_KEYS = listOf("bedprep", "morning", "planning")
+
+/** Whether [id] is one of the planning blocks' definitions (step 60). */
+fun isPlanningDefinition(id: String): Boolean =
+    id == setupId("planning") || id.startsWith(setupId("planning-"))
 
 /**
  * Whether [id] is one of them. With every night alike each is one daily
@@ -79,6 +83,38 @@ enum class SetupRoutine(val key: String, val label: String) {
  *
  * Sleep produces no item at all: the planner shades those hours from the setup.
  */
+/**
+ * The two planning phases as standing tasks (step 60): "Tagesplanung" every
+ * day at its hour, "Wochenplanung" on its weekday, each [UserSetup
+ * .planningDuration] long. No category — planning pays nothing — and owned by
+ * the settings, so a changed hour moves them.
+ */
+fun UserSetup.planningItems(now: Instant): List<Item> {
+    if (planningDuration.inWholeMinutes <= 0) return emptyList()
+    return listOf(
+        Item.newRecurring(
+            id = setupId("planning"),
+            name = SetupLabels.DAILY_PLANNING,
+            category = null,
+            recurrenceRule = RecurrenceRule.Daily,
+            startTime = dailyPlanningTime,
+            estimatedDuration = planningDuration,
+            now = now,
+            role = ItemRole.PLANNING,
+        ),
+        Item.newRecurring(
+            id = setupId("planning-weekly"),
+            name = SetupLabels.WEEKLY_PLANNING,
+            category = null,
+            recurrenceRule = RecurrenceRule.Weekly(weeklyPlanningDay),
+            startTime = weeklyPlanningTime,
+            estimatedDuration = planningDuration,
+            now = now,
+            role = ItemRole.PLANNING,
+        ),
+    )
+}
+
 fun UserSetup.recurringItems(now: Instant): List<Item> {
     val items = mutableListOf<Item>()
 
@@ -165,6 +201,8 @@ fun UserSetup.recurringItems(now: Instant): List<Item> {
         }
     }
     daily("freetime", SetupLabels.FREE_TIME, null, freeTime.start, freeTime.duration, ItemRole.FREE_TIME)
+
+    items += planningItems(now)
 
     when (val plan = meals) {
         is MealPlan.MealPrep -> weekly(

@@ -14,6 +14,7 @@ import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.Instant
 import com.example.eta.domain.planning.DEFAULT_BREAK_MAX_STRETCH
+import com.example.eta.domain.planning.DEFAULT_PLANNING_DURATION
 import com.example.eta.domain.planning.DEFAULT_BREAK_PER_TWO_HOURS
 import kotlinx.datetime.DayOfWeek
 import kotlinx.datetime.LocalTime
@@ -509,6 +510,11 @@ data class UserSetup(
     val breakChecker: Boolean = true,
     val breakPerTwoHours: Duration = DEFAULT_BREAK_PER_TWO_HOURS,
     val breakMaxStretch: Duration = DEFAULT_BREAK_MAX_STRETCH,
+    /**
+     * Step 60: how long the daily and the weekly planning take. They stand in
+     * the plan as blocks of their own from their hour; zero lays none down.
+     */
+    val planningDuration: Duration = DEFAULT_PLANNING_DURATION,
     val completedAt: Instant,
     val updatedAt: Instant,
 ) {

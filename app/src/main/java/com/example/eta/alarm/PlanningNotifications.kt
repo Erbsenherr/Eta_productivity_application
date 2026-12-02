@@ -7,6 +7,7 @@ import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import com.example.eta.R
 import com.example.eta.domain.planning.PlanningPhase
+import com.example.eta.domain.planning.PLANNING_SNOOZE_ON_NOTIFICATION
 
 /**
  * A channel's sound is fixed when it is created and cannot be changed afterwards,
@@ -62,8 +63,14 @@ object PlanningNotifications {
             // says "time to plan" and then drops the user somewhere else has made
             // them do the navigating it interrupted them for.
             .setContentIntent(openIntent(context, phase, defer = false))
-            .addAction(0, "Los", openIntent(context, phase, defer = false))
-            .addAction(0, "5 Min", snoozeIntent(context, phase))
+            // Two snoozes and the emergency (step 60) — a notification shows
+            // three actions and no more. A tap on the banner is "Los"; the
+            // "NOTFALL" window offers every snooze length as well.
+            .apply {
+                PLANNING_SNOOZE_ON_NOTIFICATION.forEachIndexed { index, minutes ->
+                    addAction(0, "$minutes Min", snoozeIntent(context, phase, minutes, index))
+                }
+            }
             .addAction(0, "NOTFALL", openIntent(context, phase, defer = true))
             .build()
 
@@ -90,13 +97,15 @@ object PlanningNotifications {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
 
-    private fun snoozeIntent(context: Context, phase: PlanningPhase): PendingIntent =
+    private fun snoozeIntent(context: Context, phase: PlanningPhase, minutes: Int, index: Int): PendingIntent =
         PendingIntent.getBroadcast(
             context,
-            notificationId(phase) * 10 + 2,
+            // One request code per length, or the second would overwrite the first.
+            notificationId(phase) * 10 + 2 + index,
             Intent(context, PlanningAlarmReceiver::class.java).apply {
                 action = PlanningAlarmContract.ACTION_SNOOZE
                 putExtra(PlanningAlarmContract.EXTRA_PHASE, phase.name)
+                putExtra(PlanningAlarmContract.EXTRA_SNOOZE_MINUTES, minutes)
             },
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )

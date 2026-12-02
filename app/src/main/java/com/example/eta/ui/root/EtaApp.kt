@@ -135,6 +135,10 @@ fun EtaApp(
                 container.planningAlarmCoordinator.defer(phase, hours)
                 onDeferHandled()
             },
+            onSnooze = { minutes ->
+                container.planningAlarmCoordinator.snooze(phase, minutes)
+                onDeferHandled()
+            },
         )
     }
 
@@ -748,6 +752,7 @@ internal fun dashboardViewModelFactory(container: AppContainer): ViewModelProvid
                 sleepLogRepository = container.sleepLogRepository.takeIf { !container.sandbox },
                 nightService = container.nightService.takeIf { !container.sandbox },
                 stopwatchRepository = container.stopwatchRepository.takeIf { !container.sandbox },
+                containerRepository = container.containerRepository,
             )
         }
     }
@@ -771,6 +776,7 @@ internal fun plannerViewModelFactory(
                 wakeAlarmCoordinator = container.wakeAlarmCoordinator,
                 day = day,
                 clock = container.clock,
+                containerRepository = container.containerRepository,
             )
         }
     }
@@ -1050,6 +1056,9 @@ internal fun reevaluationViewModelFactory(container: AppContainer): ViewModelPro
                 dayClosingService = container.dayClosingService,
                 subtaskRepository = container.subtaskRepository,
                 clock = container.clock,
+                ruleRepository = container.ruleRepository.takeUnless { container.sandbox },
+                contractRepository = container.contractRepository.takeUnless { container.sandbox },
+                setupRepository = container.setupRepository,
             )
         }
     }

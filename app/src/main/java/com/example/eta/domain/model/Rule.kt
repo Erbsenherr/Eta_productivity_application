@@ -32,6 +32,12 @@ data class Rule(
      * hatched red everywhere it is drawn, and carries the consequence as a note.
      */
     val consequenceOnFreeTime: Boolean = false,
+    /**
+     * Step 60: the evaluation cycle — every [evaluationEvery] [evaluationUnit]s
+     * the evening asks for feedback on the rule. Null: no cycle.
+     */
+    val evaluationEvery: Int? = null,
+    val evaluationUnit: EvaluationUnit? = null,
     val position: Int,
     val createdAt: Instant,
     val updatedAt: Instant,
@@ -50,3 +56,10 @@ data class RuleBreach(
     val createdAt: Instant,
     val updatedAt: Instant,
 )
+
+/** The unit of a rule's evaluation cycle (step 60). */
+enum class EvaluationUnit(val singular: String, val plural: String) {
+    DAYS("Tag", "Tage"),
+    WEEKS("Woche", "Wochen"),
+    MONTHS("Monat", "Monate"),
+}

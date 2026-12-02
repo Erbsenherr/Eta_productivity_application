@@ -26,6 +26,10 @@ snapping, and where a block can actually go.
   slide to `firstFreeStart`. Something **new** put on occupied time is asked
   about since step 41 — see *Step 41*.
 - **"Rückgängig"** takes the day back one change at a time — see *Step 53*.
+- **Since step 60** colliding blocks stand side by side, a ToDo's edges are
+  pulled with two fingers, the priority revolver cycles (asking "höhere
+  Gewalt?"), a card shows its margins while dragged, and Container-Tasks gate
+  the confirmation — see *Step 60*.
 - **Turn versus pull.** Both gestures live on the centre chamber, so the *first*
   direction the finger takes decides which one it is, and that decision is held
   until the finger lifts. Anything else and a hesitant drag does both. `onPullStart`

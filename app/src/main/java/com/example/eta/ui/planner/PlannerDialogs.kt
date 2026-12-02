@@ -164,6 +164,8 @@ fun BlockEditDialog(
     conflictBlocks: List<BlockWithItem> = emptyList(),
     onResolveNextFree: () -> Unit = {},
     onResolveOverwrite: () -> Unit = {},
+    /** Step 60: a Container-Task opens its filling from here; null for anything else. */
+    onFillContainer: (() -> Unit)? = null,
 ) {
     var name by remember(entry.block.id) { mutableStateOf(entry.item.name) }
     var category by remember(entry.block.id) { mutableStateOf(entry.item.category) }
@@ -194,6 +196,13 @@ fun BlockEditDialog(
     var confirmingExcuse by remember(entry.block.id) { mutableStateOf(false) }
 
     PlannerDialog(title = "Bearbeiten", onDismiss = onDismiss) {
+        onFillContainer?.let {
+            EtaButton(
+                text = "Container füllen",
+                modifier = Modifier.fillMaxWidth(),
+                onClick = it,
+            )
+        }
         conflict?.let {
             ConflictHelp(
                 name = entry.item.name,
@@ -904,7 +913,7 @@ private fun clockAt(minute: Int): String =
     if (minute >= MINUTES_PER_DAY) "24:00" else minuteToLocalTime(minute).formatClock()
 
 /** What a box held into the day can become. */
-enum class NewEntryKind { TODO, APPOINTMENT, BREAK, EARN, SPEND }
+enum class NewEntryKind { TODO, ULTRA_HIGH, APPOINTMENT, BREAK, EARN, SPEND }
 
 /**
  * The box has its hours; this asks what it is.
@@ -981,6 +990,15 @@ fun NewEntryKindDialog(
                     )
                 }
             }
+            // Step 60: straight to an Ultra-High card. Never refused by the
+            // week-first rule — it is the one card that does not wait for the
+            // week, in the revolver as well (step 54).
+            EtaButton(
+                text = "Ultra-High ToDo",
+                style = EtaButtonStyle.Secondary,
+                modifier = Modifier.fillMaxWidth(),
+                onClick = { onChoose(NewEntryKind.ULTRA_HIGH) },
+            )
             // Never refused by the week-first rule: a Termin is what turns up
             // after the week was already settled, and it has its hour.
             EtaButton(
@@ -1134,16 +1152,29 @@ fun NewTodoDialog(
     duration: Duration? = null,
     /** A "Termin": the same form, for a card that will stay where it is put. */
     appointment: Boolean = false,
+    /** Step 60: opened with "Ultra-High" ticked — the box's own answer. */
+    ultraHigh: Boolean = false,
     onDismiss: () -> Unit,
     onCreate: (name: String, attributes: TodoAttributes, note: String) -> Unit,
 ) {
     var name by remember { mutableStateOf("") }
     var note by remember { mutableStateOf("") }
     var attributes by remember {
-        mutableStateOf(TodoAttributes().let { if (duration != null) it.copy(duration = duration) else it })
+        mutableStateOf(
+            TodoAttributes()
+                .let { if (duration != null) it.copy(duration = duration) else it }
+                .let { if (ultraHigh) it.copy(extras = it.extras.copy(ultraHigh = true)) else it },
+        )
     }
 
-    PlannerDialog(title = if (appointment) "Neuer Termin" else "Neues ToDo", onDismiss = onDismiss) {
+    PlannerDialog(
+        title = when {
+            appointment -> "Neuer Termin"
+            ultraHigh -> "Neues Ultra-High ToDo"
+            else -> "Neues ToDo"
+        },
+        onDismiss = onDismiss,
+    ) {
         if (appointment) {
             EtaText(
                 text = "Ein Termin ist ein ToDo, das an seiner Stelle bleibt: Einmal " +

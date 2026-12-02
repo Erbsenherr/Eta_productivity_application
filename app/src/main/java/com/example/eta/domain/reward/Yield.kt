@@ -1,6 +1,7 @@
 package com.example.eta.domain.reward
 
 import com.example.eta.data.local.BlockWithItem
+import com.example.eta.domain.model.ContainerKind
 import com.example.eta.domain.model.BlockOrigin
 import com.example.eta.domain.model.Category
 import com.example.eta.domain.model.Item
@@ -33,6 +34,10 @@ fun yieldOf(item: Item, block: PlannedBlock): Double {
 
         item.type == ItemType.SPEND ->
             hours * (item.pointsPerHour ?: 0.0)
+
+        // Step 60: a "ToDos" container pays nothing itself — the ToDos inside
+        // it pay for its time, each its own.
+        item.containerKind == ContainerKind.TODOS -> 0.0
 
         else ->
             yieldOf(item.category, block.effectiveDuration)

@@ -14,6 +14,9 @@ object PlanningAlarmContract {
     const val ACTION_SNOOZE = "com.example.eta.PLANNING_SNOOZE"
     const val EXTRA_PHASE = "phase"
 
+    /** How long a snooze from the notification lasts (step 60). */
+    const val EXTRA_SNOOZE_MINUTES = "snooze_minutes"
+
     /** Set on the launch intent when the user tapped "NOTFALL". */
     const val EXTRA_DEFER_PHASE = "defer_phase"
 

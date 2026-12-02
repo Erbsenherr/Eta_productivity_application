@@ -53,6 +53,8 @@ import com.example.eta.domain.planning.coveringMinute
 import com.example.eta.domain.planning.minuteOfDay
 import com.example.eta.domain.planning.snapToGrid
 import com.example.eta.ui.components.EtaButton
+import com.example.eta.ui.components.ConfirmDialog
+import com.example.eta.domain.model.ContainerKind
 import com.example.eta.ui.components.LocalPointsVisible
 import com.example.eta.ui.components.tutorialAllows
 import com.example.eta.domain.tutorial.TutorialGate
@@ -151,6 +153,12 @@ fun DayPlannerScreen(
     // The night a long press landed in, as the date it ends on.
     var editingNight by remember { mutableStateOf<LocalDate?>(null) }
 
+    // "Höhere Gewalt?" — asked before the first step past a tier (step 60).
+    var askingForceMajeure by remember { mutableStateOf(false) }
+
+    // The Container-Task being filled, by its block id (step 60).
+    var fillingContainer by remember { mutableStateOf<String?>(null) }
+
     // Dragging past the edge of the screen scrolls the day under the finger, so
     // the hours off-screen can be reached at all.
     //
@@ -247,10 +255,11 @@ fun DayPlannerScreen(
                         priority = state.revolverPriority,
                         lockedBelow = state.lockedPriorities,
                         passedAbove = state.passedPriorities,
-                        canSkip = state.canSkipPriority,
                         skipped = state.prioritySkipped,
-                        onSkip = viewModel::skipPriority,
-                        onReset = viewModel::resetPriority,
+                        onNext = {
+                            if (state.canSkipPriority) viewModel.skipPriority() else askingForceMajeure = true
+                        },
+                        onPrevious = viewModel::previousPriority,
                     )
                 }
 
@@ -322,11 +331,32 @@ fun DayPlannerScreen(
                         DayTimeline(
                             blocks = state.blocks,
                             freed = state.freed,
-                            subtasks = state.subtasks,
-                            checked = state.checked,
+                            // A container's ToDos and steps are drawn as its lines.
+                            subtasks = state.drawnSteps,
+                            checked = state.drawnChecked,
                             sleep = state.sleep,
                             editable = !state.isConfirmed,
                             dropIndicatorMinute = drag?.let { minuteUnder(it.position) },
+                            // What the card brings with it — journeys, break —
+                            // seen while it is still under the finger (step 60).
+                            dropPreview = drag?.let { active ->
+                                val minute = minuteUnder(active.position)
+                                val length = active.item.estimatedDuration
+                                if (minute == null || length == null) {
+                                    null
+                                } else {
+                                    DropPreview(
+                                        startMinute = minute,
+                                        durationMinutes = length.inWholeMinutes.toInt(),
+                                        travelBefore = active.item.travelBefore,
+                                        returnAfter = active.item.returnAfter,
+                                        breakAfter = active.item.breakAfter,
+                                    )
+                                }
+                            },
+                            // A ToDo's edges are pulled with two fingers, as the
+                            // box's are (step 60). Not on the confirmed list.
+                            onBlockResized = if (state.isConfirmed) null else viewModel::resize,
                             autoScrollPx = { autoScrolled.floatValue },
                             onGeometry = { top, perMinute ->
                                 timelineTop = top
@@ -354,16 +384,9 @@ fun DayPlannerScreen(
                                 { minute -> draft = TimelineDraft.at(minute) }
                             },
                             onBlockLongPress = { entry, minute ->
-                                // What else is drawn over that minute. Two blocks
-                                // sharing an hour are stacked, and only the one on
-                                // top is asked — so the one underneath was
-                                // unreachable until this.
-                                val under = state.blocks.coveringMinute(minute)
-                                if (under.size > 1) {
-                                    choosingIds = under.map { it.block.id }
-                                } else {
-                                    editing = entry
-                                }
+                                // Blocks that collide stand side by side since
+                                // step 60, so the press reaches the one meant.
+                                editing = entry
                             },
                             onBlockMoved = { blockId, minute ->
                                 // Dropped on the revolver: unplanned rather than moved.
@@ -414,6 +437,14 @@ fun DayPlannerScreen(
                 }
 
                 if (!state.isConfirmed) {
+                    ContainerBar(
+                        containers = state.containers.filter { it.entry.block.isOpen },
+                        blocking = !state.isToday && state.unfilled.isNotEmpty(),
+                        onOpen = { fillingContainer = it },
+                    )
+                }
+
+                if (!state.isConfirmed) {
                     BreakWarnings(
                         findings = state.breaks,
                         dismissed = state.dismissedWarnings,
@@ -436,6 +467,7 @@ fun DayPlannerScreen(
                 } else PlannerFooter(
                     confirmed = state.isConfirmed,
                     isToday = state.isToday,
+                    canConfirm = state.unfilled.isEmpty(),
                     onUndo = viewModel::undo.takeIf { canUndo },
                     onConfirm = viewModel::confirm,
                     onReopen = viewModel::reopen,
@@ -458,6 +490,54 @@ fun DayPlannerScreen(
 
             feedback?.let { PlacementBanner(it, viewModel::dismissFeedback) }
         }
+    }
+
+    fillingContainer?.let { id ->
+        val container = state.containers.firstOrNull { it.entry.block.id == id }
+        if (container == null) {
+            fillingContainer = null
+        } else when (container.kind) {
+            ContainerKind.TODOS -> ContainerTodosDialog(
+                container = container,
+                pool = state.containerPool,
+                date = state.date,
+                onAssign = { viewModel.assignToContainer(id, it) },
+                onUnassign = viewModel::unassignFromContainer,
+                onLeaveEmpty = {
+                    viewModel.leaveContainerEmpty(id)
+                    fillingContainer = null
+                },
+                onTopUpWeek = {
+                    fillingContainer = null
+                    onTopUpWeek()
+                },
+                onDismiss = { fillingContainer = null },
+            )
+
+            ContainerKind.FREE -> ContainerFreeDialog(
+                container = container,
+                onSave = {
+                    viewModel.fillFreeContainer(id, it)
+                    fillingContainer = null
+                },
+                onDismiss = { fillingContainer = null },
+            )
+        }
+    }
+
+    if (askingForceMajeure) {
+        ConfirmDialog(
+            title = "Höhere Gewalt?",
+            message = "In dieser Stufe passt noch etwas in den Tag. Zur nächsten Stufe " +
+                "nur, wenn das gerade aus Gründen höherer Gewalt nicht geht. Für den " +
+                "Rest dieser Planung fragt Eta dann nicht mehr.",
+            confirm = "Ja, höhere Gewalt",
+            onDismiss = { askingForceMajeure = false },
+            onConfirm = {
+                viewModel.skipPriority()
+                askingForceMajeure = false
+            },
+        )
     }
 
     if (choosingIds.size > 1) {
@@ -485,6 +565,14 @@ fun DayPlannerScreen(
             entry = entry,
             subtasks = state.subtasks[entry.item.id].orEmpty(),
             foldCandidates = state.foldable.foldCandidatesExcept(entry.item.id),
+            onFillContainer = if (entry.item.containerKind != null) {
+                {
+                    editing = null
+                    fillingContainer = entry.block.id
+                }
+            } else {
+                null
+            },
             onSubtasks = { viewModel.saveSubtasks(entry.block.id, it) },
             onDismiss = { editing = null },
             onSave = { n, cat, start, dur, bNote, iNote, travel, back, pause, sound, rate, flex ->
@@ -541,11 +629,12 @@ fun DayPlannerScreen(
 
     newEntry?.let { (box, kind) ->
         when (kind) {
-            NewEntryKind.TODO, NewEntryKind.APPOINTMENT -> NewTodoDialog(
+            NewEntryKind.TODO, NewEntryKind.ULTRA_HIGH, NewEntryKind.APPOINTMENT -> NewTodoDialog(
                 today = state.date,
                 foldCandidates = state.foldable.foldCandidatesExcept(),
                 duration = box.duration,
                 appointment = kind == NewEntryKind.APPOINTMENT,
+                ultraHigh = kind == NewEntryKind.ULTRA_HIGH,
                 onDismiss = { newEntry = null },
                 onCreate = { name, attributes, note ->
                     viewModel.createTodo(
@@ -845,20 +934,20 @@ private fun DraftFooter(onCancel: () -> Unit, onConfirm: () -> Unit) {
 /**
  * Which priority the revolver is currently offering, and the way past it.
  *
- * The way past is a setting now ([canSkip], under Flexibilität): the point of
- * the rule is that the important things come first, and a button beside it that
- * waves them through made the rule a suggestion. A tier of which nothing fits
- * the day any more is passed by itself, and the bar says so.
+ * Since step 60 the tiers are cycled with "‹" and "›", both ways, always: a
+ * task the day is meant for can be impossible for reasons nobody chose. The
+ * first step past a tier that still fits asks "höhere Gewalt?" (the screen's
+ * question), unless Flexibilität waives it. A tier of which nothing fits the
+ * day any more is passed by itself, and the bar says so.
  */
 @Composable
 private fun PriorityBar(
     priority: Priority?,
     lockedBelow: Int,
     passedAbove: Int,
-    canSkip: Boolean,
     skipped: Boolean,
-    onSkip: () -> Unit,
-    onReset: () -> Unit,
+    onNext: () -> Unit,
+    onPrevious: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     if (priority == null) return
@@ -897,17 +986,18 @@ private fun PriorityBar(
                 )
             }
         }
-        if (canSkip && lockedBelow > 0) {
+        if (skipped) {
             EtaButton(
-                text = "Überspringen",
+                text = "‹",
                 style = EtaButtonStyle.Secondary,
-                onClick = onSkip,
+                onClick = onPrevious,
             )
-        } else if (skipped) {
+        }
+        if (lockedBelow > 0) {
             EtaButton(
-                text = "Von vorn",
+                text = "›",
                 style = EtaButtonStyle.Secondary,
-                onClick = onReset,
+                onClick = onNext,
             )
         }
     }
@@ -983,6 +1073,8 @@ private fun PlannerFooter(
     isToday: Boolean,
     /** "Rückgängig" (step 53); null while there is nothing to take back. */
     onUndo: (() -> Unit)?,
+    /** False while a Container-Task of the day is still empty (step 60). */
+    canConfirm: Boolean = true,
     onConfirm: () -> Unit,
     onReopen: () -> Unit,
     onClose: () -> Unit,
@@ -1038,7 +1130,7 @@ private fun PlannerFooter(
                 text = "Bestätigen",
                 // Confirming puts the revolver away; in the tutorial that waits
                 // until the card it asks for has been placed.
-                enabled = tutorialAllows(TutorialGate.PLANNER_CONFIRM),
+                enabled = canConfirm && tutorialAllows(TutorialGate.PLANNER_CONFIRM),
                 onClick = onConfirm,
             )
         }

@@ -19,8 +19,20 @@ enum class PlanningPhase {
     WEEKLY,
 }
 
-/** What the snooze button buys. */
+/** How long a planning phase stands in the plan (step 60), unless set otherwise. */
+val DEFAULT_PLANNING_DURATION: Duration = 15.minutes
+
+/** What the snooze button buys when nothing else was chosen. */
 val PLANNING_SNOOZE: Duration = 5.minutes
+
+/**
+ * The snoozes the planning alarm offers (step 60): the notification carries the
+ * two middle ones, the app's "NOTFALL" window all of them.
+ */
+val PLANNING_SNOOZE_CHOICES: List<Int> = listOf(5, 10, 15, 30, 60)
+
+/** The two snoozes on the notification itself — three actions is all it shows. */
+val PLANNING_SNOOZE_ON_NOTIFICATION: List<Int> = listOf(10, 30)
 
 /** How long the alarm waits before asking again on its own. */
 val PLANNING_RETRY: Duration = 5.minutes
@@ -110,7 +122,8 @@ fun planningWindowOpen(setup: UserSetup, phase: PlanningPhase, now: LocalDateTim
     }
 
 /** Where a snooze puts the next ring. */
-fun snoozedFrom(now: Instant): Instant = now + PLANNING_SNOOZE
+fun snoozedFrom(now: Instant, minutes: Int? = null): Instant =
+    now + (minutes?.takeIf { it > 0 }?.minutes ?: PLANNING_SNOOZE)
 
 /**
  * Where a "NOTFALL" of [hours] puts it.

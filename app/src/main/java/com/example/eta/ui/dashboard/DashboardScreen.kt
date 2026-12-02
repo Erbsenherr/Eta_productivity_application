@@ -32,6 +32,7 @@ import com.example.eta.data.local.BlockWithItem
 import com.example.eta.domain.planning.minuteOfDay
 import com.example.eta.domain.planning.nowAndNext
 import com.example.eta.domain.planning.sleepPrompts
+import com.example.eta.domain.model.ContainerKind
 import com.example.eta.domain.model.ItemRole
 import com.example.eta.domain.planning.timerWasUsed
 import com.example.eta.domain.planning.timerDone
@@ -311,13 +312,27 @@ private fun TodayPage(
         var routineTickId by remember { mutableStateOf<String?>(null) }
         // A routine opened by a tap on its name (step 53), by block id.
         var routineShownId by remember { mutableStateOf<String?>(null) }
+        val containerFills by viewModel.containerFills.collectAsStateWithLifecycle()
+        val containerSteps by viewModel.containerSteps.collectAsStateWithLifecycle()
         val routineIds = state.todayBlocks
             .filter { it.item.routineMode && state.subtasks[it.item.id].orEmpty().isNotEmpty() }
-            .mapTo(mutableSetOf()) { it.block.id }
+            .mapTo(mutableSetOf()) { it.block.id } +
+            // Step 60: a "Frei" container opens what it was filled with.
+            state.todayBlocks
+                .filter { it.item.containerKind == ContainerKind.FREE && it.block.id in containerFills }
+                .map { it.block.id }
         routineShownId?.let { id ->
             val entry = state.todayBlocks.firstOrNull { it.block.id == id }
             if (entry == null) {
                 routineShownId = null
+            } else if (entry.item.containerKind != null) {
+                ContainerDetailDialog(
+                    entry = entry,
+                    fill = containerFills[id],
+                    steps = containerSteps[id].orEmpty(),
+                    onCheck = viewModel::setContainerStepChecked,
+                    onDismiss = { routineShownId = null },
+                )
             } else {
                 RoutineDetailDialog(
                     entry = entry,

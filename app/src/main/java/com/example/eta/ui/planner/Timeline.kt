@@ -13,6 +13,11 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.ui.layout.onSizeChanged
+import com.example.eta.domain.planning.Lane
+import com.example.eta.domain.planning.LaneSpan
+import com.example.eta.domain.planning.laneLayout
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -160,8 +165,28 @@ fun DayTimeline(
     onBlockResized: ((blockId: String, startMinute: Int, durationMinutes: Int) -> Unit)? = null,
     /** Whether the night says when it begins and ends — the week timetable's request. */
     sleepLabels: Boolean = false,
+    /**
+     * A card on its way out of the revolver (step 60): its frame — journeys,
+     * task and break — drawn where it would land, so what it brings with it is
+     * seen before it is let go rather than after.
+     */
+    dropPreview: DropPreview? = null,
 ) {
     val minutePx = with(LocalDensity.current) { HOUR_HEIGHT.toPx() / 60f }
+    val density = LocalDensity.current
+
+    // How wide the day is, so colliding blocks can share it (step 60).
+    var widthPx by remember { mutableStateOf(0) }
+    val totalWidth = with(density) { widthPx.toDp() }
+    val endPad = EtaTheme.spacing.sm
+    val lanes = remember(blocks) {
+        laneLayout(
+            blocks.filter { !it.block.isDiscarded }.map {
+                LaneSpan(it.block.id, it.block.containerStartMinute(), it.block.containerEndMinute())
+            },
+        )
+    }
+    fun laneOf(id: String): LaneBox = laneBox(lanes[id], totalWidth, endPad)
 
     // A pinch under way: which block (null is the draft) and the span it has
     // reached. Drawn from here until the fingers lift, then handed up once.
@@ -196,6 +221,7 @@ fun DayTimeline(
         modifier = modifier
             .fillMaxWidth()
             .height(HOUR_HEIGHT * 24)
+            .onSizeChanged { widthPx = it.width }
             .onGloballyPositioned { onGeometry(it.positionInRoot().y, minutePx) }
             // Two fingers: a pinch. Watched from here rather than from the block,
             // and on the way *down* to the children (the initial pass), because a
@@ -287,7 +313,7 @@ fun DayTimeline(
             } else {
                 0f
             }
-            MarginContainer(entry = entry, minutePx = minutePx, offsetPx = shift)
+            MarginContainer(entry = entry, minutePx = minutePx, offsetPx = shift, lane = laneOf(entry.block.id))
         }
 
         blocks.forEach { entry ->
@@ -296,6 +322,7 @@ fun DayTimeline(
                 minutePx = minutePx,
                 editable = editable,
                 canMove = movable(entry),
+                lane = laneOf(entry.block.id),
                 resized = pinch?.takeIf { it.blockId == entry.block.id }?.let { it.from to it.to },
                 steps = subtasks[entry.item.id].orEmpty(),
                 checkedIds = checked[entry.block.id].orEmpty(),
@@ -319,6 +346,8 @@ fun DayTimeline(
         // Over the blocks: it is what is being worked on, and it may be pushed
         // across something that already stands there on its way to a free hour.
         draft?.let { DraftBlock(draft = it, minutePx = minutePx, onChange = onDraftChange) }
+
+        dropPreview?.let { PreviewFrame(it, minutePx) }
 
         val indicator = dropIndicatorMinute ?: movingMinute
         if (indicator != null) {
@@ -349,7 +378,12 @@ fun DayTimeline(
  * task itself, so moving the task moves the frame by construction.
  */
 @Composable
-private fun MarginContainer(entry: BlockWithItem, minutePx: Float, offsetPx: Float = 0f) {
+private fun MarginContainer(
+    entry: BlockWithItem,
+    minutePx: Float,
+    offsetPx: Float = 0f,
+    lane: LaneBox = LaneBox.FULL,
+) {
     val block = entry.block
     val accent = if (block.origin == BlockOrigin.CALENDAR_IMPORT) {
         EtaTheme.colors.calendar
@@ -362,9 +396,8 @@ private fun MarginContainer(entry: BlockWithItem, minutePx: Float, offsetPx: Flo
 
     Box(
         modifier = Modifier
-            .fillMaxWidth()
             .offset { IntOffset(0, (from * minutePx + offsetPx).roundToInt()) }
-            .padding(start = GUTTER_WIDTH - 6.dp, end = EtaTheme.spacing.sm - 6.dp)
+            .inLane(lane, outset = 6.dp, end = EtaTheme.spacing.sm)
             .height(height)
             .background(accent.copy(alpha = 0.06f), EtaTheme.shapes.medium)
             .border(1.dp, accent.copy(alpha = 0.45f), EtaTheme.shapes.medium),
@@ -630,6 +663,8 @@ private fun TimelineBlock(
     editable: Boolean,
     /** Whether a finger may drag it — the caller's answer, not always the block's own. */
     canMove: Boolean,
+    /** Its column, when it collides with another (step 60). */
+    lane: LaneBox,
     /** The span a pinch has it at, start and end, while one is under way. */
     resized: Pair<Int, Int>?,
     selected: Boolean,
@@ -733,8 +768,7 @@ private fun TimelineBlock(
 
     Box(
         modifier = Modifier
-            .fillMaxWidth()
-            .padding(start = GUTTER_WIDTH, end = EtaTheme.spacing.sm)
+            .inLane(lane, outset = 0.dp, end = EtaTheme.spacing.sm)
             .offset { IntOffset(0, (shownStart * minutePx + dragOffset).roundToInt()) }
             .onGloballyPositioned { blockTop.floatValue = it.positionInRoot().y }
             .height(height)
@@ -1071,3 +1105,85 @@ private fun DropIndicator(minute: Int, minutePx: Float) {
 /** Vertical placement by time of day, in the timeline's own coordinates. */
 private fun Modifier.offsetMinutes(minute: Int, minutePx: Float): Modifier =
     offset { IntOffset(0, (minute * minutePx).roundToInt()) }
+
+/**
+ * A block's horizontal place: the whole width, or a column of it (step 60).
+ * [start] is measured from the left edge of the day, past the clock.
+ */
+data class LaneBox(val start: Dp, val width: Dp?) {
+    companion object {
+        val FULL = LaneBox(0.dp, null)
+    }
+}
+
+private fun laneBox(lane: Lane?, totalWidth: Dp, end: Dp): LaneBox {
+    if (lane == null || lane.count <= 1 || totalWidth <= 0.dp) return LaneBox.FULL
+    val each = (totalWidth - GUTTER_WIDTH - end) / lane.count
+    return LaneBox(each * lane.index, each)
+}
+
+/**
+ * Places a box in its lane. [outset] widens it on both sides — the margin frame
+ * stands a little outside the task it encloses.
+ */
+private fun Modifier.inLane(lane: LaneBox, outset: Dp, end: Dp): Modifier =
+    if (lane.width == null) {
+        fillMaxWidth().padding(start = GUTTER_WIDTH - outset + lane.start, end = end - outset)
+    } else {
+        // A hair of gap between neighbours, so two blocks read as two.
+        val gap = 2.dp
+        padding(start = GUTTER_WIDTH - outset + lane.start + gap)
+            .width(lane.width - gap * 2 + outset * 2)
+    }
+
+/** What [DayTimeline]'s `dropPreview` draws: a card's task start and its parts. */
+data class DropPreview(
+    val startMinute: Int,
+    val durationMinutes: Int,
+    val travelBefore: kotlin.time.Duration?,
+    val returnAfter: kotlin.time.Duration?,
+    val breakAfter: kotlin.time.Duration?,
+)
+
+/**
+ * The frame a card will bring, drawn under the finger before the drop: the
+ * journey above, the task, the way back and the break below — the same parts
+ * [MarginContainer] draws once the card stands on the day.
+ */
+@Composable
+private fun PreviewFrame(preview: DropPreview, minutePx: Float) {
+    val accent = EtaTheme.colors.accent
+    val travel = preview.travelBefore?.inWholeMinutes?.toInt() ?: 0
+    val back = preview.returnAfter?.inWholeMinutes?.toInt() ?: 0
+    val from = (preview.startMinute - travel).coerceAtLeast(0)
+    val taskStart = preview.startMinute - from
+    val pause = preview.breakAfter?.inWholeMinutes?.toInt() ?: 0
+    val to = (preview.startMinute + preview.durationMinutes + back + pause).coerceAtMost(MINUTES_PER_DAY)
+    val density = LocalDensity.current
+    Box(
+        modifier = Modifier
+            .offsetMinutes(from, minutePx)
+            .inLane(LaneBox.FULL, outset = 6.dp, end = EtaTheme.spacing.sm)
+            .height(with(density) { ((to - from) * minutePx).toDp() })
+            .background(accent.copy(alpha = 0.06f), EtaTheme.shapes.medium)
+            .border(1.dp, accent.copy(alpha = 0.6f), EtaTheme.shapes.medium),
+    ) {
+        MarginStrip("Anfahrt/Vorbereitung", preview.travelBefore, 0, minutePx, accent)
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .offsetMinutes(taskStart, minutePx)
+                .height(with(density) { (preview.durationMinutes * minutePx).toDp() })
+                .padding(horizontal = 6.dp)
+                .background(accent.copy(alpha = 0.18f), EtaTheme.shapes.draggedBlock),
+        )
+        MarginStrip(
+            "Rückfahrt/Nachbereitung",
+            preview.returnAfter,
+            taskStart + preview.durationMinutes,
+            minutePx,
+            accent,
+        )
+        MarginStrip("Pause", preview.breakAfter, taskStart + preview.durationMinutes + back, minutePx, accent)
+    }
+}

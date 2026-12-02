@@ -1,6 +1,7 @@
 package com.example.eta.domain.planning
 
 import com.example.eta.data.local.BlockWithItem
+import com.example.eta.domain.model.ContainerKind
 import com.example.eta.domain.model.BlockOrigin
 import com.example.eta.domain.model.Category
 import com.example.eta.domain.model.ItemRole
@@ -42,6 +43,10 @@ fun BlockWithItem.breakKind(): BreakKind = when {
         if ((item.pointsPerHour ?: 0.0) > 0.0) BreakKind.TASK else BreakKind.REST
     item.category == Category.ACHTSAM -> BreakKind.REST
     item.role == ItemRole.BED_PREP || item.role == ItemRole.MORNING -> BreakKind.NEUTRAL
+    // Step 60: planning is neither; a "ToDos" container is counted through
+    // the ToDos inside it, which would otherwise be counted twice.
+    item.role == ItemRole.PLANNING -> BreakKind.NEUTRAL
+    item.containerKind == ContainerKind.TODOS -> BreakKind.NEUTRAL
     item.category != null || item.role != null -> BreakKind.TASK
     block.origin == BlockOrigin.CALENDAR_IMPORT -> BreakKind.TASK
     else -> BreakKind.NEUTRAL

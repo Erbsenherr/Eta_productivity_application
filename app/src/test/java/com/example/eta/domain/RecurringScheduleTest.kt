@@ -274,8 +274,8 @@ class RecurringScheduleTest {
     // --- What the settings still own ------------------------------------------
 
     @Test
-    fun `the settings own exactly bed preparation and the morning`() {
+    fun `the settings own exactly bed preparation, the morning and the planning`() {
         val owned = UserSetup.draft(now).recurringItems(now).filter { isOwnedBySettings(it.id) }
-        assertEquals(setOf(ItemRole.BED_PREP, ItemRole.MORNING), owned.map { it.role }.toSet())
+        assertEquals(setOf(ItemRole.BED_PREP, ItemRole.MORNING, ItemRole.PLANNING), owned.map { it.role }.toSet())
     }
 }

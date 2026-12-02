@@ -34,6 +34,7 @@ import com.example.eta.domain.growth.MIN_GROWTH_DURATION
 import com.example.eta.domain.growth.MIN_GROWTH_INCREMENT
 import com.example.eta.domain.growth.growthSetting
 import com.example.eta.domain.model.Category
+import com.example.eta.domain.model.ContainerKind
 import com.example.eta.domain.model.Item
 import com.example.eta.domain.model.ItemExtras
 import com.example.eta.domain.model.Priority
@@ -1011,6 +1012,7 @@ fun ExtrasBox(
         extras.hasQuantity,
         extras.color != null,
         extras.hasDeadline,
+        extras.container != null,
         subtasks?.subtasks?.isNotEmpty() == true,
     ).count { it }
 
@@ -1020,7 +1022,7 @@ fun ExtrasBox(
         hint = "Wege, Pause, Töne, Pomodoro, Erinnerung" +
             (if (today != null) ", Deadline" else "") +
             (if (onSubtasks != null) ", Subtasks" else "") +
-            (if (offerQuantity) ", Mengen-Inkrement" else "") +
+            (if (offerQuantity) ", Mengen-Inkrement, Container" else "") +
             if (onGrowth != null) " und Timer-Task." else ".",
         summary = when (active) {
             0 -> "Keine — antippen zum Öffnen."
@@ -1089,6 +1091,7 @@ fun ExtrasBox(
         }
         if (offerQuantity) {
             QuantityRow(extras = extras, onExtras = onExtras)
+            ContainerRow(extras = extras, onExtras = onExtras)
         }
         ColorRow(extras = extras, onExtras = onExtras)
         if (subtasks != null && onSubtasks != null) {
@@ -1108,6 +1111,50 @@ fun ExtrasBox(
                     routineLength = timerTime,
                 )
             }
+        }
+    }
+}
+
+/**
+ * "Container-Task" (step 60): the task is a placeholder, filled the evening
+ * before for the next day — with ToDos of the week list that fit its time, or
+ * freely with a description and steps.
+ */
+@Composable
+private fun ContainerRow(extras: ItemExtras, onExtras: (ItemExtras) -> Unit) {
+    Column(verticalArrangement = Arrangement.spacedBy(EtaTheme.spacing.sm)) {
+        CheckRow(
+            checked = extras.container != null,
+            onCheckedChange = { on ->
+                onExtras(extras.copy(container = if (on) ContainerKind.TODOS else null))
+            },
+            label = "Container-Task",
+            hint = "Ein Platzhalter wie »Uni« oder »ToDos«. Die Tagesplanung lässt sich erst " +
+                "abschließen, wenn er für morgen gefüllt ist.",
+        )
+        val kind = extras.container
+        if (kind != null) {
+            Row(
+                modifier = Modifier.padding(start = 40.dp),
+                horizontalArrangement = Arrangement.spacedBy(EtaTheme.spacing.sm),
+            ) {
+                ContainerKind.entries.forEach { option ->
+                    EtaButton(
+                        text = option.label,
+                        style = if (option == kind) EtaButtonStyle.Primary else EtaButtonStyle.Secondary,
+                        onClick = { onExtras(extras.copy(container = option)) },
+                    )
+                }
+            }
+            EtaText(
+                text = when (kind) {
+                    ContainerKind.TODOS -> "Gefüllt mit ToDos aus der Wochenliste, die in seine Zeit passen."
+                    ContainerKind.FREE -> "Gefüllt mit einer Beschreibung — auf Wunsch mit Schritten."
+                },
+                style = EtaTheme.typography.caption,
+                color = EtaTheme.colors.textMuted,
+                modifier = Modifier.padding(start = 40.dp),
+            )
         }
     }
 }

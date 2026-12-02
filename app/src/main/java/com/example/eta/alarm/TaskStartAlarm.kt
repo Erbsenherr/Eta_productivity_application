@@ -26,6 +26,10 @@ object TaskStartAlarmContract {
      */
     const val EXTRA_AT = "at"
 
+    /** Step 60: "Snooze 10 Min" on a Timer-Task's nudge, for [EXTRA_BLOCK]. */
+    const val ACTION_NUDGE_SNOOZE = "com.example.eta.TIMER_NUDGE_SNOOZE"
+    const val EXTRA_BLOCK = "block"
+
     const val REQUEST_CODE = 1100
 }
 
@@ -93,8 +97,22 @@ class TaskStartAlarmScheduler(private val context: Context) {
 class TaskStartAlarmReceiver : BroadcastReceiver() {
 
     override fun onReceive(context: Context, intent: Intent) {
-        if (intent.action != TaskStartAlarmContract.ACTION_RING) return
         val app = context.applicationContext as? EtaApplication ?: return
+        if (intent.action == TaskStartAlarmContract.ACTION_NUDGE_SNOOZE) {
+            val blockId = intent.getStringExtra(TaskStartAlarmContract.EXTRA_BLOCK) ?: return
+            TimerNudge.snooze(context, blockId, kotlin.time.Clock.System.now())
+            TimerNudge.dismiss(context, blockId)
+            val pending = goAsync()
+            CoroutineScope(Dispatchers.Default).launch {
+                try {
+                    app.container.taskStartCoordinator.reschedule()
+                } finally {
+                    pending.finish()
+                }
+            }
+            return
+        }
+        if (intent.action != TaskStartAlarmContract.ACTION_RING) return
         val at = intent.getLongExtra(TaskStartAlarmContract.EXTRA_AT, 0L)
 
         val pending = goAsync()

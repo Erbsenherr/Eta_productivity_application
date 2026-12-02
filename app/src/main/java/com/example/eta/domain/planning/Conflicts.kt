@@ -1,5 +1,6 @@
 package com.example.eta.domain.planning
 
+import com.example.eta.domain.model.ItemRole
 import com.example.eta.data.local.BlockWithItem
 import kotlinx.datetime.LocalDate
 
@@ -47,6 +48,9 @@ fun conflictKey(a: String, b: String): String =
 fun conflictsOf(blocks: List<BlockWithItem>): List<BlockConflict> {
     val standing = blocks
         .filter { it.claimsItsSlot() }
+        // Step 60: a planning block beside the evening's free time is how the
+        // evening goes, not a clash to be reported every day.
+        .filter { it.item.role != ItemRole.PLANNING }
         .sortedBy { it.block.containerStartMinute() }
     if (standing.size < 2) return emptyList()
 

@@ -19,6 +19,13 @@ enum class ItemRole {
     HOUSEKEEPING,
     SPORT,
     MINDFULNESS,
+
+    /**
+     * Step 60: the daily or the weekly planning, standing in the plan for as
+     * long as the setup says. Not announced (the planning alarm rings), and
+     * ticked by itself when the evening's reevaluation opens.
+     */
+    PLANNING,
 }
 
 enum class ItemType {

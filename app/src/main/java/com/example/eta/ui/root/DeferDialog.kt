@@ -14,6 +14,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import com.example.eta.domain.planning.MAX_EMERGENCY_HOURS
+import com.example.eta.domain.planning.PLANNING_SNOOZE_CHOICES
 import com.example.eta.domain.planning.PlanningPhase
 import com.example.eta.ui.components.EtaButton
 import com.example.eta.ui.components.EtaButtonStyle
@@ -34,6 +35,8 @@ fun DeferDialog(
     phase: PlanningPhase,
     onDismiss: () -> Unit,
     onDefer: (hours: Int) -> Unit,
+    /** Step 60: only a short snooze, in minutes. Null offers none. */
+    onSnooze: ((minutes: Int) -> Unit)? = null,
 ) {
     var hours by remember { mutableIntStateOf(2) }
 
@@ -52,6 +55,25 @@ fun DeferDialog(
                     style = EtaTheme.typography.body,
                     color = EtaTheme.colors.textSecondary,
                 )
+
+                if (onSnooze != null) {
+                    EtaField(label = "Nur kurz schlummern") {
+                        // Three to a row: five buttons are wider than a phone.
+                        Column(verticalArrangement = Arrangement.spacedBy(EtaTheme.spacing.sm)) {
+                            PLANNING_SNOOZE_CHOICES.chunked(3).forEach { row ->
+                                Row(horizontalArrangement = Arrangement.spacedBy(EtaTheme.spacing.sm)) {
+                                    row.forEach { minutes ->
+                                        EtaButton(
+                                            text = "$minutes Min",
+                                            style = EtaButtonStyle.Secondary,
+                                            onClick = { onSnooze(minutes) },
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
 
                 EtaField(
                     label = "Um wie viele Stunden?",

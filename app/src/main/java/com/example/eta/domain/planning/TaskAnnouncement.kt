@@ -41,5 +41,6 @@ fun spokenAnnouncement(events: List<TaskEvent>, withNotes: Boolean): String =
             TaskEventKind.POMODORO_PAUSE -> "Pause bei $name."
             TaskEventKind.POMODORO_WORK -> "Weiter mit $name."
             TaskEventKind.TIMER_DONE -> "$name: die Timer-Zeit ist erreicht."
+            TaskEventKind.TIMER_NUDGE -> "$name steht an. Starte den Timer."
         }
     }

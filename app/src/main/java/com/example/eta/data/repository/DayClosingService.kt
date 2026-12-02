@@ -3,6 +3,7 @@ package com.example.eta.data.repository
 import com.example.eta.data.local.BlockWithItem
 import com.example.eta.data.local.ItemDao
 import com.example.eta.data.local.PlannedBlockDao
+import com.example.eta.domain.model.Stage
 import com.example.eta.domain.model.Item
 import com.example.eta.domain.model.Subtask
 import com.example.eta.domain.subtask.remainderDuration
@@ -39,7 +40,15 @@ class DayClosingService(
 
         val consequence = consequenceOf(entry.item)
         if (consequence == DiscardConsequence.RETURN_TO_COLLECTION) {
-            itemDao.upsert(entry.item.returnedToCollection(now))
+            // Step 60: a ToDo out of a Container-Task goes back to the pool it
+            // was taken from, the week list, rather than to the Sammelliste.
+            itemDao.upsert(
+                if (entry.block.containerId != null) {
+                    entry.item.copy(stage = Stage.WEEK, updatedAt = now)
+                } else {
+                    entry.item.returnedToCollection(now)
+                },
+            )
         }
         return consequence
     }

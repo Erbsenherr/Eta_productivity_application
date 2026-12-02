@@ -22,6 +22,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import com.example.eta.domain.planning.BlockPhase
+import com.example.eta.domain.planning.MINUTES_PER_DAY
 import com.example.eta.domain.planning.NowEntry
 import com.example.eta.domain.planning.breakStartMinute
 import com.example.eta.domain.planning.containerEndMinute
@@ -950,6 +951,15 @@ fun TasksBox(
                 )
             } else {
                 blocks.forEach { entry ->
+                    // The journey, the way back and the break stand in the day's
+                    // order as points of their own (step 60): leaving at 08:45 is
+                    // a thing to do, not a footnote to 09:00.
+                    val shown = !entry.block.isDiscarded
+                    if (shown) {
+                        entry.block.travelBefore?.let {
+                            MarginRow("Anfahrt/Vorbereitung", entry, entry.block.containerStartMinute(), it)
+                        }
+                    }
                     TaskRow(
                         entry = entry,
                         onToggle = onToggle,
@@ -960,9 +970,45 @@ fun TasksBox(
                         timer = timer,
                         onOpenRoutine = onOpenRoutine?.takeIf { entry.block.id in routineIds },
                     )
+                    if (shown) {
+                        entry.block.returnAfter?.let {
+                            MarginRow("Rückfahrt/Nachbereitung", entry, entry.block.returnStartMinute(), it)
+                        }
+                        entry.block.breakAfter?.let {
+                            MarginRow("Pause", entry, entry.block.breakStartMinute(), it)
+                        }
+                    }
                 }
             }
         }
+    }
+}
+
+/**
+ * A block's journey, way back or break as a line of the day's order (step 60).
+ * Nothing to tick — it belongs to its task and is done with it — so it is drawn
+ * indented, in the task's colour, with its hour.
+ */
+@Composable
+private fun MarginRow(label: String, entry: BlockWithItem, startMinute: Int, length: Duration) {
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(start = 46.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(
+            modifier = Modifier
+                .size(6.dp)
+                .background(colorOf(entry.item).copy(alpha = 0.5f), CircleShape),
+        )
+        Spacer(Modifier.width(EtaTheme.spacing.sm))
+        EtaText(
+            text = "${minuteToLocalTime(startMinute.coerceIn(0, MINUTES_PER_DAY - 1)).formatClock()} · " +
+                "$label · ${length.formatShort()} · ${entry.item.name}",
+            style = EtaTheme.typography.caption,
+            color = if (entry.block.isCompleted) EtaTheme.colors.textMuted else EtaTheme.colors.textSecondary,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
     }
 }
 
@@ -1307,6 +1353,67 @@ fun RoutineDetailDialog(
                         }
                     }
                 }
+            }
+        }
+        EtaButton(text = "Schließen", style = EtaButtonStyle.Secondary, onClick = onDismiss)
+    }
+}
+
+/**
+ * A "Frei" Container-Task opened by a tap on its row (step 60): what it was
+ * filled with, and its steps to tick — in Routine-Modus only the next one, as a
+ * routine shows them.
+ */
+@Composable
+fun ContainerDetailDialog(
+    entry: BlockWithItem,
+    fill: com.example.eta.domain.model.ContainerFill?,
+    steps: List<com.example.eta.domain.model.ContainerStep>,
+    onCheck: (stepId: String, checked: Boolean) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val ordered = steps.sortedBy { it.position }
+    val done = ordered.count { it.checkedAt != null }
+    // Routine-Modus: the ticked ones, and the first still open — nothing after.
+    val shown = if (fill?.routine == true) {
+        val next = ordered.indexOfFirst { it.checkedAt == null }
+        if (next < 0) ordered else ordered.take(next + 1)
+    } else {
+        ordered
+    }
+    EtaDialog(title = entry.item.name, onDismiss = onDismiss) {
+        EtaText(
+            text = "${entry.block.start.formatClock()} · ${entry.block.effectiveDuration.formatShort()}" +
+                if (ordered.isNotEmpty()) " · $done von ${ordered.size} Schritten erledigt" else "",
+            style = EtaTheme.typography.caption,
+            color = EtaTheme.colors.textSecondary,
+        )
+        fill?.description?.takeIf { it.isNotBlank() }?.let {
+            EtaText(text = it, style = EtaTheme.typography.body)
+        }
+        Column(verticalArrangement = Arrangement.spacedBy(EtaTheme.spacing.sm)) {
+            shown.forEach { step ->
+                val ticked = step.checkedAt != null
+                key(step.id) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        EtaCheckbox(checked = ticked, onCheckedChange = { onCheck(step.id, it) })
+                        Spacer(Modifier.width(EtaTheme.spacing.sm))
+                        EtaText(
+                            text = step.name,
+                            style = EtaTheme.typography.body,
+                            color = if (ticked) EtaTheme.colors.textMuted else EtaTheme.colors.textPrimary,
+                            textDecoration = if (ticked) TextDecoration.LineThrough else null,
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
+                }
+            }
+            if (shown.size < ordered.size) {
+                EtaText(
+                    text = "Schritt ${shown.size} von ${ordered.size}",
+                    style = EtaTheme.typography.caption,
+                    color = EtaTheme.colors.textMuted,
+                )
             }
         }
         EtaButton(text = "Schließen", style = EtaButtonStyle.Secondary, onClick = onDismiss)

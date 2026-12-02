@@ -18,6 +18,9 @@ abstract class ResetDao {
     /** Blocks first, then items: the cascade would do it, but the order documents intent. */
     @Transaction
     open suspend fun clearEverything() {
+        clearContainerSteps()
+        clearContainerFills()
+        clearSubjectComments()
         clearSubtaskTimers()
         clearSubtaskChecks()
         clearSubtasks()
@@ -45,6 +48,15 @@ abstract class ResetDao {
         clearStreaks()
         clearSetup()
     }
+
+    @Query("DELETE FROM container_steps")
+    abstract suspend fun clearContainerSteps()
+
+    @Query("DELETE FROM container_fills")
+    abstract suspend fun clearContainerFills()
+
+    @Query("DELETE FROM subject_comments")
+    abstract suspend fun clearSubjectComments()
 
     @Query("DELETE FROM rules")
     abstract suspend fun clearRules()

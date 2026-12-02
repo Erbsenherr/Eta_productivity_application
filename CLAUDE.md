@@ -58,8 +58,8 @@ app and a force-stop land in the middle of whatever they are testing. It was
 used once, to find and confirm the settings crash of step 44 (the crash buffer,
 `adb logcat -b crash -d`, named the line); that is the whole of what has been
 seen: the settings tab opens, its Design and Navigation pages draw, and the menu
-keeps its scroll position. Everything else is still verified by compilation, the unit suite (794 tests
-as of step 59), `assembleRelease` and `lint` — and the sounds not at all: channel
+keeps its scroll position. Everything else is still verified by compilation, the unit suite (803 tests
+as of step 60), `assembleRelease` and `lint` — and the sounds not at all: channel
 setup, stream choice and whether an alarm really fires can only be judged on
 hardware. Assume that of every screen, colour and sound described below unless it
 says otherwise, and check them on the phone before trusting them.
@@ -428,6 +428,7 @@ convenience, not a guarantee. A cross-reference like "see *The Heute tab*" or
 | `step-57-rule-breaches.md` | *Step 57*: a rule's Ausnahmesituation and Konsequenz (`RuleDraft`, `consequenceOnFreeTime`), "Regelverstoß melden" (`RuleBreach`, `ReportBreachButton`, `ReportBreachDialog`), the red box (`ConsequenceBox`), free time hatched red (`LocalFreeTimeConsequence`, `underConsequence`, `consequenceHatch`, the note), the morning's reminder (`rulesToWatch`, `WatchReminderBox`) |
 | `step-58-review-balancing.md` | *Step 58*: the Wochenrückblick (`weekReview`, `accuracy`, `Trend`, `ReviewSources`, `Step.REVIEW`) and the Punkte-Balancing (`BalanceKey`, `Balancing.values`, `encodeBalancing`, `UserSetup.balancing`, Debug → Balancing → Punkte-Balancing) |
 | `step-59-sleep-grading-commitments.md` | *Step 59*: "Stand setzen" in the "Ziele" tab (`withTimeSetTo`, `withQuantitySetTo`, `GrowthService.setStand`), graded points for getting up and going to bed (`sleepPoints`, `SleepLog.bedAt`, `wakePoints` / `bedPoints`, the two-hour evening), affirmations (`Mood`, `moodOf`, `dayReview`, `AffirmationBox`), and "Sich der Task verschreiben" (`committedAt`, `owedCommitments`, "Verzögerte Tasks", `DeferredTask`, `PointsReason.DEFERRED_TASK`) |
+| `step-60-containers-lanes-cycles.md` | *Step 60*: Container-Tasks (`ContainerKind`, `containerId`, `ContainerRepository`, the planner's gate and `ContainerBar`), blocks side by side (`laneLayout`), a ToDo pulled at its edges (`resize`), the priority revolver cycled with "höhere Gewalt", "Ultra-High ToDo" from the box, the frame shown while dragging (`dropPreview`), margins as lines in "Heute anstehend", the planning as blocks (`planningDuration`, `ItemRole.PLANNING`), snoozes (planning alarm lengths, `TimerNudge`), a rule's evaluation cycle and comments on rules and contracts (`SubjectComment`) |
 | `step-27-early-billing.md` | *Step 27*: what a task finished early is billed at — the question in the follow-up dialog, capped at twice the time used |
 
 **When writing up a new round**, put each item into the file its subject belongs
@@ -529,7 +530,8 @@ Regelwerk · 54. Four bugfixes, help for a conflict, and Ultra-High ·
 55. "Vorzeitig beenden", and the time it costs · 56. The stopwatch ·
 57. A rule broken, and what follows · 58. The Wochenrückblick, and the
 Punkte-Balancing · 59. Graded sleep points, "Stand setzen", affirmations,
-and "Sich der Task verschreiben".
+and "Sich der Task verschreiben" · 60. Container-Tasks, blocks side by side,
+a rule's evaluation cycle, and snoozes.
 
 **The list is finished**; what follows are rounds of real use, each written up from an
 `update.txt` in the repo root. Every screen the concept names exists. Steps 11–14 and

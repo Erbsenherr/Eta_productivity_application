@@ -1,5 +1,8 @@
 package com.example.eta.ui.dashboard
 
+import com.example.eta.data.repository.ContainerRepository
+import com.example.eta.domain.model.ContainerFill
+import com.example.eta.domain.model.ContainerStep
 import com.example.eta.domain.model.Subtask
 import com.example.eta.domain.model.SubtaskTimer
 import com.example.eta.domain.subtask.isGrowingStep
@@ -260,7 +263,24 @@ class DashboardViewModel(
     private val nightService: NightService? = null,
     /** Step 56: the stopwatch in the "Gerade" box; null hides it. */
     private val stopwatchRepository: StopwatchRepository? = null,
+    /** Step 60: what fills each Container-Task; null shows none. */
+    private val containerRepository: ContainerRepository? = null,
 ) : ViewModel() {
+
+    /** Step 60: the fillings of Container-Tasks, by block id. */
+    val containerFills: StateFlow<Map<String, ContainerFill>> =
+        (containerRepository?.observeFills() ?: flowOf(emptyMap()))
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyMap())
+
+    /** Step 60: a "Frei" container's steps, by block id. */
+    val containerSteps: StateFlow<Map<String, List<ContainerStep>>> =
+        (containerRepository?.observeSteps() ?: flowOf(emptyMap()))
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyMap())
+
+    fun setContainerStepChecked(stepId: String, checked: Boolean) {
+        val repository = containerRepository ?: return
+        viewModelScope.launch { repository.setStepChecked(stepId, checked) }
+    }
 
     private val today: LocalDate = clock.todayIn(timeZone)
     private val tomorrow: LocalDate = today.plus(DatePeriod(days = 1))

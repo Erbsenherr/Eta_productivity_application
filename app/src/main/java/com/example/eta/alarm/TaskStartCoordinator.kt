@@ -80,7 +80,14 @@ class TaskStartCoordinator(
     suspend fun reschedule() {
         if (!enabled) return
         val blocks = blocksOfInterest()
-        val next = nextTaskEvent(blocks, clock.now(), timeZone, stillActivePerDay(), stepTimers(blocks))
+        val next = nextTaskEvent(
+            blocks,
+            clock.now(),
+            timeZone,
+            stillActivePerDay(),
+            stepTimers(blocks),
+            TimerNudge.snoozes(context),
+        )
         if (next == null) scheduler.cancel() else scheduler.schedule(next)
     }
 
@@ -93,7 +100,14 @@ class TaskStartCoordinator(
      */
     suspend fun onRing(at: Instant) {
         val blocks = blocksOfInterest()
-        val events = eventsAt(blocks, at, timeZone, stillActivePerDay(), stepTimers(blocks))
+        val events = eventsAt(
+            blocks,
+            at,
+            timeZone,
+            stillActivePerDay(),
+            stepTimers(blocks),
+            TimerNudge.snoozes(context),
+        )
         val minute = at.toLocalDateTime(timeZone).time.minuteOfDay()
 
         events.forEach { event ->
@@ -108,6 +122,7 @@ class TaskStartCoordinator(
                     TaskNudgeNotifications.showPomodoro(context, event.entry, PomodoroPhaseKind.WORK, minute, at)
 
                 TaskEventKind.TIMER_DONE -> TaskNudgeNotifications.showTimerDone(context, event.entry)
+                TaskEventKind.TIMER_NUDGE -> TimerNudge.show(context, event.entry)
             }
         }
         // Booked before anything is said: reading a name out takes seconds, and
@@ -130,6 +145,8 @@ class TaskStartCoordinator(
         TaskEventKind.POMODORO_PAUSE -> SoundEvent.POMODORO_PAUSE
         TaskEventKind.POMODORO_WORK -> SoundEvent.POMODORO_WORK
         TaskEventKind.TIMER_DONE -> SoundEvent.TIMER_DONE
+        // A nudge, as "Bist du noch bei der Sache?" is.
+        TaskEventKind.TIMER_NUDGE -> SoundEvent.STILL_ACTIVE
     }
 
     /** Zero while the question is switched off, which asks nothing. */

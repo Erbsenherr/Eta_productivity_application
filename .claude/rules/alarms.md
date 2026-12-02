@@ -59,6 +59,10 @@ alarm armed for tomorrow cannot be told apart from one that was never set. It re
 the states on demand rather than watching them, since they change in the system
 settings, which means leaving the app, and coming back is the moment to look.
 
+**Since step 60** the planning notification snoozes 10 or 30 minutes and the
+NOTFALL window 5–60, and an unstarted Timer-Task nudges every five minutes —
+see *Step 60*.
+
 ### Sounds, and the alarms that announce a task
 
 The user supplied the mp3s in `Erik_2/sounds/`. Android can only play a notification

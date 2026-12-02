@@ -1,5 +1,13 @@
 package com.example.eta.ui.planner
 
+import com.example.eta.data.repository.ContainerRepository
+import com.example.eta.data.repository.FreeFilling
+import com.example.eta.domain.model.ContainerFill
+import com.example.eta.domain.model.ContainerKind
+import com.example.eta.domain.model.ContainerStep
+import com.example.eta.domain.planning.containerRemaining
+import com.example.eta.domain.planning.isContainer
+import kotlinx.coroutines.flow.flowOf
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.eta.data.local.BlockWithItem
@@ -63,6 +71,7 @@ import com.example.eta.ui.subtasks.SubtaskSetting
 import com.example.eta.ui.subtasks.addedDuration
 import kotlin.time.Clock
 import kotlin.time.Duration
+import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Instant
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -166,7 +175,33 @@ data class PlannerUiState(
     val checked: Map<String, Set<String>> = emptyMap(),
     /** ToDos a group can swallow as steps: the week's goals and the backlog. */
     val foldable: List<Item> = emptyList(),
-)
+    /**
+     * Step 60: the day's Container-Tasks, each with what fills it — the ToDos
+     * inside (which are not in [blocks]: they are drawn as the container's
+     * lines), its "Frei" filling and steps.
+     */
+    val containers: List<ContainerState> = emptyList(),
+    /** The week's ToDos a container may be filled from — the revolver's pool, ungated. */
+    val containerPool: List<Item> = emptyList(),
+    /** What the timeline draws inside a block: real steps, and a container's lines. */
+    val drawnSteps: Map<String, List<Subtask>> = emptyMap(),
+    val drawnChecked: Map<String, Set<String>> = emptyMap(),
+) {
+    /** Containers still to be filled — they hold tomorrow's confirmation shut. */
+    val unfilled: List<ContainerState> get() = containers.filter { !it.filled && it.entry.block.isOpen }
+}
+
+/** One Container-Task occurrence in the planner (step 60). */
+data class ContainerState(
+    val entry: BlockWithItem,
+    val kind: ContainerKind,
+    val fill: ContainerFill?,
+    val inside: List<BlockWithItem>,
+    val steps: List<ContainerStep>,
+) {
+    val filled: Boolean get() = fill != null
+    val remaining: Duration get() = containerRemaining(entry.block, inside.map { it.block })
+}
 
 /**
  * The reason stored for a cancellation excused by holding "Absagen" down.
@@ -385,6 +420,8 @@ private data class DayState(
     val dayPlan: DayPlan?,
     val subtasks: Map<String, List<Subtask>>,
     val checked: Map<String, Set<String>>,
+    val fills: Map<String, ContainerFill> = emptyMap(),
+    val steps: Map<String, List<ContainerStep>> = emptyMap(),
 )
 
 class DayPlannerViewModel(
@@ -401,6 +438,8 @@ class DayPlannerViewModel(
     private val day: PlannerDay = PlannerDay.TOMORROW,
     private val clock: Clock = Clock.System,
     timeZone: TimeZone = TimeZone.currentSystemDefault(),
+    /** Step 60: filling Container-Tasks; null fills none (the tutorial). */
+    private val containerRepository: ContainerRepository? = null,
 ) : ViewModel() {
 
     /**
@@ -445,8 +484,11 @@ class DayPlannerViewModel(
         viewModelScope.launch { scheduleMaintenance.topUpUntil(date) }
     }
 
-    /** How many priority tiers the user has waved past by hand. */
-    private val skippedTiers = MutableStateFlow(0)
+    /**
+     * How many priority tiers the user has stepped past (step 60: always, both
+     * ways), and whether this sitting has already said "höhere Gewalt" for it.
+     */
+    private val skippedTiers = MutableStateFlow(TierChoice())
 
     /**
      * Whether a Custom Spend may be planned: only with points to spend.
@@ -461,12 +503,20 @@ class DayPlannerViewModel(
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), true)
 
     /** The day, its plan and the steps inside its cards — read together. */
+    private val containerState = combine(
+        containerRepository?.observeFills() ?: flowOf(emptyMap()),
+        containerRepository?.observeSteps() ?: flowOf(emptyMap()),
+    ) { fills, steps -> fills to steps }
+
     private val dayState = combine(
         planRepository.observeDay(date),
         planRepository.observeDayPlan(date),
         subtaskRepository.observeByItem(),
         subtaskRepository.observeChecked(date),
-    ) { blocks, dayPlan, subtasks, checked -> DayState(blocks, dayPlan, subtasks, checked) }
+        containerState,
+    ) { blocks, dayPlan, subtasks, checked, fillsAndSteps ->
+        DayState(blocks, dayPlan, subtasks, checked, fillsAndSteps.first, fillsAndSteps.second)
+    }
 
     private val frame = combine(
         setupRepository.observe(),
@@ -487,8 +537,47 @@ class DayPlannerViewModel(
         frame,
         skippedTiers,
         itemRepository.observeFoldCandidates(),
-    ) { read, weekItems, frame, skipped, foldable ->
-        val (allBlocks, dayPlan, subtasks, checked) = read
+    ) { read, weekItems, frame, choice, foldable ->
+        val skipped = choice.skipped
+        val (everyBlock, dayPlan, subtasks, checked) = read
+        // Step 60: a ToDo inside a container is drawn as one of its lines, not
+        // as a block of its own; everything else about it is a block's.
+        val (insideBlocks, allBlocks) = everyBlock.partition { it.block.containerId != null }
+        val containers = allBlocks.filter { it.isContainer }.map { entry ->
+            ContainerState(
+                entry = entry,
+                kind = entry.item.containerKind!!,
+                fill = read.fills[entry.block.id],
+                inside = insideBlocks
+                    .filter { it.block.containerId == entry.block.id && !it.block.isDiscarded }
+                    .sortedBy { it.block.start },
+                steps = read.steps[entry.block.id].orEmpty(),
+            )
+        }
+        val containerLines = containers.associate { container ->
+            val lines = when (container.kind) {
+                ContainerKind.TODOS -> container.inside.mapIndexed { index, inside ->
+                    containerLine(inside.block.id, container.entry.item.id, index, inside.item.name)
+                }
+                ContainerKind.FREE -> container.steps.map { step ->
+                    containerLine(step.id, container.entry.item.id, step.position, step.name)
+                }.ifEmpty {
+                    listOfNotNull(
+                        container.fill?.description?.takeIf { it.isNotBlank() }?.let {
+                            containerLine(container.entry.block.id + ":desc", container.entry.item.id, 0, it)
+                        },
+                    )
+                }
+            }
+            container.entry.item.id to lines
+        }
+        val containerTicks = containers.associate { container ->
+            container.entry.block.id to when (container.kind) {
+                ContainerKind.TODOS -> container.inside.filter { it.block.isCompleted }.map { it.block.id }.toSet()
+                ContainerKind.FREE -> container.steps.filter { it.checkedAt != null }.map { it.id }.toSet()
+            }
+        }
+        val onTheDay = everyBlock.map { it.item.id }.toSet()
         val setup = frame.setup
         // Two ways a block leaves the plan, and they look different on screen. A
         // **cancellation** gives its hours back and is not drawn at all. A
@@ -521,8 +610,10 @@ class DayPlannerViewModel(
                 tailOut = item.returnAfter,
             )
         }
-        val canSkip = setup?.allowPrioritySkip == true
-        val tier = priorityTier(candidates, if (canSkip) skipped else 0, fits)
+        // Step 60: the tiers below can always be cycled to. Passing one that
+        // still holds something that fits asks once per sitting — höhere
+        // Gewalt — unless Flexibilität waives the question.
+        val tier = priorityTier(candidates, skipped, fits)
 
         PlannerUiState(
             date = date,
@@ -532,8 +623,8 @@ class DayPlannerViewModel(
             revolverPriority = tier.priority,
             lockedPriorities = tier.lockedBelow,
             passedPriorities = tier.passedAbove,
-            canSkipPriority = canSkip,
-            prioritySkipped = canSkip && skipped > 0,
+            canSkipPriority = setup?.allowPrioritySkip == true || choice.excused,
+            prioritySkipped = skipped > 0,
             canCreateTodo = setup?.allowTodoBesideWeek == true || available.none(fits),
             sleep = setup?.sleepStretches(date, frame.overrides).orEmpty(),
             setup = setup,
@@ -554,6 +645,10 @@ class DayPlannerViewModel(
             subtasks = subtasks,
             checked = checked,
             foldable = foldable,
+            containers = containers,
+            containerPool = available.filter { it.id !in onTheDay },
+            drawnSteps = subtasks + containerLines,
+            drawnChecked = checked + containerTicks,
         )
     }.stateIn(
         scope = viewModelScope,
@@ -911,6 +1006,26 @@ class DayPlannerViewModel(
             relief = planRelief(existing.filterNot { it.id == blockId }, span),
             canReturn = block.isHandPlaced,
         )
+    }
+
+    /**
+     * A movable block pulled longer or shorter by its edges (step 60) — what the
+     * draft's pinch always did, now for a ToDo on the day as well. Written as
+     * pulled: onto occupied time the two are drawn side by side and the
+     * Überschneidung box reports it, as for a start changed by hand.
+     */
+    fun resize(blockId: String, startMinute: Int, durationMinutes: Int) {
+        val entry = uiState.value.blocks.firstOrNull { it.block.id == blockId } ?: return
+        if (!entry.block.isMovable || durationMinutes <= 0) return
+        val block = entry.block
+        val resized = block.copy(
+            start = minuteToLocalTime(startMinute.coerceIn(0, MINUTES_PER_DAY - 1)),
+            plannedDuration = durationMinutes.minutes,
+            actualDuration = null,
+            updatedAt = clock.now(),
+        )
+        if (resized.start == block.start && resized.plannedDuration == block.effectiveDuration) return
+        undoable { planRepository.addBlock(resized) }
     }
 
     /** The span a block takes at its start, margins and all. */
@@ -1372,9 +1487,37 @@ class DayPlannerViewModel(
         viewModelScope.launch { nightService.dismiss(date, warning) }
     }
 
-    /** Ends the planning phase; the day then reads as the "Liste für Morgen". */
+    /**
+     * Ends the planning phase; the day then reads as the "Liste für Morgen".
+     * Not while a Container-Task of the day is still empty (step 60).
+     */
     fun confirm() {
+        if (uiState.value.unfilled.isNotEmpty()) return
         viewModelScope.launch { planRepository.confirmDayPlan(date) }
+    }
+
+    /** Step 60: a ToDo of the week list into a container. */
+    fun assignToContainer(containerBlockId: String, item: Item) {
+        val repository = containerRepository ?: return
+        viewModelScope.launch { repository.assign(containerBlockId, item) }
+    }
+
+    /** A ToDo taken back out of its container, back to the week list. */
+    fun unassignFromContainer(blockId: String) {
+        val repository = containerRepository ?: return
+        viewModelScope.launch { repository.unassign(blockId) }
+    }
+
+    /** A "ToDos" container let go empty, nothing in the week fitting it. */
+    fun leaveContainerEmpty(containerBlockId: String) {
+        val repository = containerRepository ?: return
+        viewModelScope.launch { repository.leaveEmpty(containerBlockId) }
+    }
+
+    /** A "Frei" container described. */
+    fun fillFreeContainer(containerBlockId: String, filling: FreeFilling) {
+        val repository = containerRepository ?: return
+        viewModelScope.launch { repository.saveFree(containerBlockId, filling) }
     }
 
     /** The long press on the confirmed list, which brings the revolver back out. */
@@ -1389,15 +1532,37 @@ class DayPlannerViewModel(
      * tier that cannot be placed needs no waving: it is passed by itself.
      */
     fun skipPriority() {
-        skippedTiers.update { it + 1 }
+        skippedTiers.update { it.copy(skipped = it.skipped + 1, excused = true) }
+    }
+
+    /** One tier back up, towards the most important (step 60). */
+    fun previousPriority() {
+        skippedTiers.update { it.copy(skipped = (it.skipped - 1).coerceAtLeast(0)) }
     }
 
     /** Back to offering the most important thing again. */
     fun resetPriority() {
-        skippedTiers.value = 0
+        skippedTiers.update { it.copy(skipped = 0) }
     }
 
     fun dismissFeedback() {
         _feedback.value = null
     }
 }
+
+/**
+ * Where the priority revolver stands (step 60): [skipped] tiers below the one
+ * the gate would offer, and whether "höhere Gewalt" was given this sitting —
+ * asked once, at the first step past a tier that still had something to plan.
+ */
+private data class TierChoice(val skipped: Int = 0, val excused: Boolean = false)
+
+/** A line drawn inside a container block: a ToDo in it, or a step. */
+private fun containerLine(id: String, itemId: String, position: Int, name: String) = Subtask(
+    id = id,
+    itemId = itemId,
+    position = position,
+    name = name,
+    createdAt = Instant.DISTANT_PAST,
+    updatedAt = Instant.DISTANT_PAST,
+)

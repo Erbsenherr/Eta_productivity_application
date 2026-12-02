@@ -133,6 +133,8 @@ fun tutorialSetup(now: Instant, advanced: Boolean = false): UserSetup = UserSetu
         // and a warning about its breaks would be one more thing on a screen
         // the coach is already talking over.
         breakChecker = false,
+        // Step 60: no planning blocks — the script lays the evening out itself.
+        planningDuration = kotlin.time.Duration.ZERO,
         growthTasks = advanced,
         contracts = advanced,
         rewards = advanced,

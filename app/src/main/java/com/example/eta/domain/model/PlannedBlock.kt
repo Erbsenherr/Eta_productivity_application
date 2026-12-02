@@ -159,6 +159,11 @@ data class PlannedBlock(
     /** The evening that settled a committed block — paid or let go. Null: still owed. */
     val committedSettledOn: LocalDate? = null,
     /**
+     * Step 60: the Container-Task block this ToDo was assigned into, or null.
+     * Such a block lies inside its container's time and never collides with it.
+     */
+    val containerId: String? = null,
+    /**
      * By how much a late start lengthened this block, so the timer does not run
      * into time nobody planned. Part of [plannedDuration], and **not** part of
      * what the timer counts or the evening bills — see `fullTimerGoal`.
