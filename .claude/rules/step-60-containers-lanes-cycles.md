@@ -161,3 +161,13 @@ ToDos along. The week timetable draws them beside their container.
 any of it — the side-by-side columns and the drop preview least of all, and
 whether the nudge's snooze arrives from a notification can only be judged on
 the phone.
+
+#### A second round the same day: sub-settings set in
+
+**What a ticked extra asks further is indented** (`SubSettings` in
+`ItemAttributes.kt`): past the checkbox, with a thin line down its left edge, so
+it reads as part of the option above. Used by every extra that has more to
+ask — the margins' length, deadline, pomodoro, reminder, colour, Mengen-Inkrement
+(the Zielanzahl one level further), container kind — and nested in the
+Timer-Task: buffer and "Zielzeit" in under it, the Zielzeit's fields in under
+that (`TimerDetails`, `GrowthDetails`). A new extra with sub-settings uses it.

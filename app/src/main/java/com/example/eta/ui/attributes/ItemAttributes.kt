@@ -1,5 +1,9 @@
 package com.example.eta.ui.attributes
 
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.foundation.layout.ColumnScope
 import com.example.eta.domain.subtask.DEFAULT_STEP_DURATION
 import com.example.eta.domain.subtask.StepExtras
 import androidx.compose.foundation.layout.Arrangement
@@ -1133,11 +1137,8 @@ private fun ContainerRow(extras: ItemExtras, onExtras: (ItemExtras) -> Unit) {
                 "abschließen, wenn er für morgen gefüllt ist.",
         )
         val kind = extras.container
-        if (kind != null) {
-            Row(
-                modifier = Modifier.padding(start = 40.dp),
-                horizontalArrangement = Arrangement.spacedBy(EtaTheme.spacing.sm),
-            ) {
+        if (kind != null) SubSettings {
+            Row(horizontalArrangement = Arrangement.spacedBy(EtaTheme.spacing.sm)) {
                 ContainerKind.entries.forEach { option ->
                     EtaButton(
                         text = option.label,
@@ -1153,7 +1154,6 @@ private fun ContainerRow(extras: ItemExtras, onExtras: (ItemExtras) -> Unit) {
                 },
                 style = EtaTheme.typography.caption,
                 color = EtaTheme.colors.textMuted,
-                modifier = Modifier.padding(start = 40.dp),
             )
         }
     }
@@ -1269,7 +1269,7 @@ private fun DeadlineRow(
             hint = "Bis wann es spätestens fertig sein muss. Läuft dann oben auf dem " +
                 "Reiter „Heute“ mit.",
         )
-        if (extras.hasDeadline) {
+        if (extras.hasDeadline) SubSettings {
             EtaField(label = "Datum", hint = date.formatLong()) {
                 Column(verticalArrangement = Arrangement.spacedBy(EtaTheme.spacing.sm)) {
                     EtaStepper(
@@ -1338,7 +1338,7 @@ private fun PomodoroRow(extras: ItemExtras, onExtras: (ItemExtras) -> Unit) {
             hint = "Teilt die Aufgabe in Arbeit und Pause. Jede Pause meldet sich, " +
                 "und jede Arbeitsphase nach der ersten.",
         )
-        if (extras.hasPomodoro) {
+        if (extras.hasPomodoro) SubSettings {
             EtaField(label = "Arbeit") {
                 EtaDurationPicker(
                     value = extras.pomodoroWork ?: DEFAULT_POMODORO_WORK,
@@ -1396,7 +1396,7 @@ private fun ReminderRow(extras: ItemExtras, onExtras: (ItemExtras) -> Unit) {
             hint = "Meldet sich vor dem Beginn — bei einer Anfahr-/Vorbereitungszeit vor dieser. " +
                 "Steht danach im Reiter Erinnerungen.",
         )
-        if (extras.hasReminder) {
+        if (extras.hasReminder) SubSettings {
             EtaField(label = "Vorlauf") {
                 EtaStepper(
                     value = if (hours == 1) "1 Stunde" else "$hours Stunden",
@@ -1511,7 +1511,23 @@ private fun TimerRow(
             hint = timerHint,
         )
         if (timer == null) return@Column
+        SubSettings { TimerDetails(extras, onExtras, timer, timerTime, growth, onGrowth, issues, offerDynamic) }
+    }
+}
 
+/** What a ticked Timer-Task asks further: the buffer, and the "Zielzeit" behind it. */
+@Composable
+private fun TimerDetails(
+    extras: ItemExtras,
+    onExtras: (ItemExtras) -> Unit,
+    timer: TimerSetting,
+    timerTime: Duration?,
+    growth: GrowthSetting?,
+    onGrowth: (GrowthSetting?) -> Unit,
+    issues: List<GrowthFitIssue>,
+    offerDynamic: Boolean,
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(EtaTheme.spacing.sm)) {
         CheckRow(
             checked = timer.buffer != null,
             onCheckedChange = { on ->
@@ -1521,7 +1537,7 @@ private fun TimerRow(
             hint = "Der Block wird um diese Zeit länger als der Timer. Startest du etwas " +
                 "später, läuft die Zeit so nicht in die nächste Aufgabe.",
         )
-        if (timer.buffer != null) {
+        if (timer.buffer != null) SubSettings {
             EtaDurationPicker(
                 value = timer.buffer,
                 onValueChange = { onExtras(extras.copy(timer = timer.copy(buffer = it))) },
@@ -1552,7 +1568,19 @@ private fun TimerRow(
                 "ist. Gezählt wird nur ein Termin, dessen Zeit voll abgearbeitet wurde.",
         )
         if (growth == null) return@Column
+        SubSettings { GrowthDetails(growth, onGrowth, issues, offerDynamic) }
+    }
+}
 
+/** The "Zielzeit": start, target, increment, update condition, dynamic placement. */
+@Composable
+private fun GrowthDetails(
+    growth: GrowthSetting,
+    onGrowth: (GrowthSetting?) -> Unit,
+    issues: List<GrowthFitIssue>,
+    offerDynamic: Boolean,
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(EtaTheme.spacing.sm)) {
         EtaField(
             label = "Startzeit",
             hint = "Mit dieser Timer-Zeit beginnt die Aufgabe. Antippen, um sie " +
@@ -1676,7 +1704,7 @@ private fun ColorRow(extras: ItemExtras, onExtras: (ItemExtras) -> Unit) {
             hint = "Statt der Farbe der Kategorie — im Tagesplan, in den Listen und im " +
                 "Wochenschema.",
         )
-        if (extras.color != null) {
+        if (extras.color != null) SubSettings {
             Row(
                 modifier = Modifier.horizontalScroll(rememberScrollState()),
                 horizontalArrangement = Arrangement.spacedBy(EtaTheme.spacing.sm),
@@ -1717,7 +1745,14 @@ private fun QuantityRow(extras: ItemExtras, onExtras: (ItemExtras) -> Unit) {
                 "Klimmzüge. Steht bei jedem Termin wie eine Notiz, nur deutlicher.",
         )
         if (quantity == null) return@Column
+        SubSettings { QuantityDetails(quantity, ::set) }
+    }
+}
 
+/** What a ticked Mengen-Inkrement asks further. */
+@Composable
+private fun QuantityDetails(quantity: QuantitySetting, set: (QuantitySetting) -> Unit) {
+    Column(verticalArrangement = Arrangement.spacedBy(EtaTheme.spacing.sm)) {
         EtaField(label = "Startanzahl", hint = "Damit beginnt die Aufgabe.") {
             EtaCountPicker(
                 value = quantity.start,
@@ -1754,11 +1789,13 @@ private fun QuantityRow(extras: ItemExtras, onExtras: (ItemExtras) -> Unit) {
             hint = "Hier hört das Zählen auf. Ohne Ziel wächst die Anzahl weiter.",
         )
         quantity.target?.let { target ->
-            EtaCountPicker(
-                value = target,
-                onValueChange = { set(quantity.copy(target = maxOf(it, quantity.start))) },
-                range = quantity.start..QUANTITY_LIMIT,
-            )
+            SubSettings {
+                EtaCountPicker(
+                    value = target,
+                    onValueChange = { set(quantity.copy(target = maxOf(it, quantity.start))) },
+                    range = quantity.start..QUANTITY_LIMIT,
+                )
+            }
         }
     }
 }
@@ -1819,7 +1856,7 @@ private fun MarginRow(
             label = label,
             hint = hint,
         )
-        if (value != null) {
+        if (value != null) SubSettings {
             EtaDurationPicker(
                 value = value,
                 onValueChange = onValueChange,
@@ -1828,6 +1865,39 @@ private fun MarginRow(
         }
     }
 }
+
+/**
+ * What an extra asks once it is ticked, set in under it: indented past the
+ * checkbox, with a thin line down its left edge, so it reads as part of the
+ * option above and not as an option of its own. Nests — the Timer-Task's
+ * "Zielzeit" sits in under the Timer-Task.
+ */
+@Composable
+fun SubSettings(content: @Composable ColumnScope.() -> Unit) {
+    val line = EtaTheme.colors.border
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(start = SUB_SETTINGS_LINE)
+            .drawBehind {
+                drawLine(
+                    color = line,
+                    start = Offset(0f, 0f),
+                    end = Offset(0f, size.height),
+                    strokeWidth = 2.dp.toPx(),
+                )
+            }
+            .padding(start = SUB_SETTINGS_GAP),
+        verticalArrangement = Arrangement.spacedBy(EtaTheme.spacing.sm),
+        content = content,
+    )
+}
+
+/** Where the line stands: under the middle of the checkbox above. */
+private val SUB_SETTINGS_LINE = 12.dp
+
+/** From the line to what is set in. */
+private val SUB_SETTINGS_GAP = 16.dp
 
 /**
  * A labelled checkbox with a line of explanation.
