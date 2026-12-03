@@ -175,7 +175,12 @@ object EtaSound {
      */
     fun volumeFor(context: Context, group: SoundGroup): Float? {
         val app = context.applicationContext
-        return playbackVolume(group, groupAudio(app, group), notificationLevel(app.getSystemService()))
+        return playbackVolume(
+            group,
+            groupAudio(app, group),
+            notificationLevel(app.getSystemService()),
+            ringerMuted = isRingerMuted(app),
+        )
     }
 
     private fun prefs(context: Context) =
@@ -274,7 +279,12 @@ object EtaSound {
         if (isSilenced(app, event.group)) return
         val volume = volumeFor(app, event.group)
         if (volume != null && volume <= 0f) return
-        start(app, uriOf(app, event), fallback = defaultUriOf(app, event), volume = volume)
+        val uri = uriOf(app, event)
+        val fallback = defaultUriOf(app, event)
+        // Android 17 silences a sound played from the background: see AudioHold.
+        AudioHold.run(app, "sound:${event.name}:${System.nanoTime()}") { release ->
+            if (start(app, uri, fallback = fallback, volume = volume, onDone = release) == null) release()
+        }
     }
 
     /** The one preview sounding, stopped by the next — tapping through a list should not pile them up. */
@@ -296,7 +306,12 @@ object EtaSound {
     fun previewGroup(context: Context, group: SoundGroup, audio: GroupAudio) {
         val app = context.applicationContext
         val event = if (group == SoundGroup.ALARM) SoundEvent.PLANNING else SoundEvent.TASK_START
-        val volume = playbackVolume(group, audio, notificationLevel(app.getSystemService()))
+        val volume = playbackVolume(
+            group,
+            audio,
+            notificationLevel(app.getSystemService()),
+            ringerMuted = isRingerMuted(app),
+        )
         previewGroup(app, group, uriOf(app, event), volume ?: -1f)
     }
 
@@ -328,7 +343,13 @@ object EtaSound {
      * Starts [uri] once, or [fallback] if it will not play — a system sound can
      * vanish with an update, or lie on storage Eta may not read. Never throws.
      */
-    private fun start(app: Context, uri: Uri?, fallback: Uri?, volume: Float? = null): MediaPlayer? {
+    private fun start(
+        app: Context,
+        uri: Uri?,
+        fallback: Uri?,
+        volume: Float? = null,
+        onDone: () -> Unit = {},
+    ): MediaPlayer? {
         val audio: AudioManager? = app.getSystemService()
         val session = audio?.generateAudioSessionId() ?: AudioManager.AUDIO_SESSION_ID_GENERATE
         fun create(target: Uri?): MediaPlayer? =
@@ -346,6 +367,7 @@ object EtaSound {
                 runCatching { done.release() }
                 if (audio != null && focus != null) abandonFocus(audio, focus)
                 if (wasPlaying && volume != null) AlarmStreamVolume.release(holder)
+                onDone()
             }
             synchronized(playing) { playing += player }
             player.start()

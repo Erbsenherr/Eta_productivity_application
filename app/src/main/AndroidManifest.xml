@@ -35,6 +35,13 @@
     <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT" />
 
     <!--
+        Android 17 silences an app's sound in the background unless it runs a
+        foreground service: AudioHoldService is up for the length of a sound.
+    -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
+
+    <!--
         Reading task names aloud. From Android 11 an app cannot see another
         app's services unless it says which kind it is looking for; without
         this the speech engine reads as "not installed" and every
@@ -130,6 +137,11 @@
             android:turnScreenOn="true"
             android:taskAffinity=""
             android:theme="@style/Theme.Eta" />
+
+        <service
+            android:name=".alarm.AudioHoldService"
+            android:exported="false"
+            android:foregroundServiceType="mediaPlayback" />
 
         <receiver
             android:name=".alarm.BootCompletedReceiver"

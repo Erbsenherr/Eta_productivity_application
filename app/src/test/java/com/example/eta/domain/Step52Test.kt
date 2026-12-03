@@ -94,6 +94,21 @@ class Step52Test {
     }
 
     @Test
+    fun `a muted phone's zero notification slider does not silence a sound let through`() {
+        val bound = GroupAudio(throughSilentRinger = true)
+        // Muted, the slider reads zero: the alarm slider stands in.
+        assertNull(playbackVolume(SoundGroup.NOTIFICATION, bound, notificationLevel = 0f, ringerMuted = true))
+        // Muted with a level still standing: that level.
+        assertEquals(
+            0.5f,
+            playbackVolume(SoundGroup.NOTIFICATION, bound, notificationLevel = 0.5f, ringerMuted = true)!!,
+            1e-6f,
+        )
+        // Not muted, a slider at zero is still silence asked for.
+        assertEquals(0f, playbackVolume(SoundGroup.NOTIFICATION, bound, notificationLevel = 0f)!!, 1e-6f)
+    }
+
+    @Test
     fun `anything audible is at least one step of the stream`() {
         assertEquals(0, streamStep(0f, 7))
         assertEquals(1, streamStep(0.05f, 7))

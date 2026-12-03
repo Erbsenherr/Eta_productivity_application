@@ -60,10 +60,21 @@ fun mayPlay(audio: GroupAudio, doNotDisturb: Boolean, ringerMuted: Boolean): Boo
  * notification slider's position ([notificationLevel], 0–1) — so a notification
  * volume of zero means silence, as "wie das Handy" promises. Zero is never
  * played: the caller skips the sound.
+ *
+ * **Except on a phone muted to silent or vibrate** ([ringerMuted]): most phones
+ * then report the notification slider at zero, so "Auch spielen, wenn stumm"
+ * bound to that slider used to stay silent all the same. A sound that got that
+ * far was let through on purpose, so it takes the alarm slider instead (null).
  */
-fun playbackVolume(group: SoundGroup, audio: GroupAudio, notificationLevel: Float): Float? =
+fun playbackVolume(
+    group: SoundGroup,
+    audio: GroupAudio,
+    notificationLevel: Float,
+    ringerMuted: Boolean = false,
+): Float? =
     when {
         audio.constantVolume != null -> audio.constantVolume.coerceIn(0, 100) / 100f
+        group == SoundGroup.NOTIFICATION && ringerMuted && notificationLevel <= 0f -> null
         group == SoundGroup.NOTIFICATION -> notificationLevel.coerceIn(0f, 1f)
         else -> null
     }

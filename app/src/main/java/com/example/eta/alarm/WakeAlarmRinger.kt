@@ -28,11 +28,33 @@ object WakeAlarmRinger {
     private var holdsVolume = false
     private const val VOLUME_HOLDER = -0x3a7e
 
-    val isRinging: Boolean get() = player != null
+    /** The ringing asked for and not yet stopped — set before the player exists, see [start]. */
+    private var ringing: Any? = null
 
+    /** Lets go of [AudioHold] when the ringing stops. */
+    private var releaseHold: (() -> Unit)? = null
+
+    val isRinging: Boolean get() = player != null || ringing != null
+
+    /**
+     * Rings — inside [AudioHold], because on Android 17 a ringer started from
+     * the alarm receiver with no screen open would play into silence. The
+     * hold lasts until [stop], with no timeout of its own.
+     */
     fun start(context: Context) {
-        if (player != null) return
-        val uri = WakeAlarmNotifications.soundUri(context) ?: return
+        if (isRinging) return
+        val token = Any()
+        ringing = token
+        AudioHold.run(context, "wake", timeoutMillis = null) { release ->
+            // Stopped, or rung anew, before the service was up.
+            if (ringing !== token || player != null) return@run release()
+            releaseHold = release
+            ring(context.applicationContext)
+        }
+    }
+
+    private fun ring(context: Context) {
+        val uri = WakeAlarmNotifications.soundUri(context) ?: return stop(context)
 
         // A chosen sound that will not play — gone with an update, or on storage
         // Eta may not read — must not leave the morning silent: the phone's own
@@ -64,9 +86,12 @@ object WakeAlarmRinger {
     fun stop(context: Context) {
         player?.let { runCatching { it.stop() }; runCatching { it.release() } }
         player = null
+        ringing = null
         if (holdsVolume) AlarmStreamVolume.release(VOLUME_HOLDER)
         holdsVolume = false
         runCatching { vibrator(context)?.cancel() }
+        releaseHold?.invoke()
+        releaseHold = null
     }
 
     private fun vibrate(context: Context) {

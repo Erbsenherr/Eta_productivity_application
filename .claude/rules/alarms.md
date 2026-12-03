@@ -165,6 +165,45 @@ enough for `task_start.mp3` to finish — it is 24 seconds long and `goAsync` re
 long before that. `MediaPlayer` renders in the media server, which should carry it;
 test that on the phone first.
 
+### Android 17 silences a sound played from the background (step 61)
+
+**Every sound went quiet at once after the phone's Nothing OS update**, other
+apps' notifications still sounding. Android 17's *background audio hardening*
+silences an app's playback — and ignores its focus requests and
+`setStreamVolume` — unless it shows an activity or runs a foreground service
+(not `shortService`), **whatever its `targetSdk`, with no exception and no log
+line an app can see**. Eta plays everything itself with `MediaPlayer` from an
+alarm receiver; other apps' sounds are played by the system through their
+channels, which is why only Eta went quiet. Nothing in Eta's code had changed.
+
+`alarm/AudioHold.kt` is the answer: `AudioHold.run(context, key) { release -> }`
+runs the playback inside **`AudioHoldService`**, a `mediaPlayback` foreground
+service up for exactly as long as something holds it, then gone. With a screen
+of Eta's open (`EtaApplication.isInForeground`), or below API 37, the work
+runs at once and no service starts. Used by `EtaSound.play`, the wake ringer
+(held until "Aus", no timeout) and `EtaSpeech` (whether the speech engine —
+another app's process — is let through with it is not known; heard on the
+phone or not at all). Previews on the Audio page stay direct: the app is open.
+
+- **Why it may start and why it is allowed to sound:** starting a foreground
+  service from the background is permitted right after an exact alarm fires —
+  every sound follows one. Targeting 37, a background-started service would
+  also need "while-in-use" rights; that is **waived for an app with the
+  exact-alarm permission playing on `USAGE_ALARM`** — `USE_EXACT_ALARM` and
+  the attributes every Eta sound already had. Change either and this breaks.
+- **The work runs once the service is in the foreground**, not before: a
+  player started earlier would start into the silence.
+- A one-shot sound releases on completion and after 60 s regardless.
+- The service posts a minimal, silent notification ("Wiedergabe" channel)
+  for the length of a sound; `clearEarlierNotifications` spares it as ongoing.
+- **Testing on hardware:** `adb shell cmd audio set-enable-hardening
+  disable|enable|throw`, and `AudioHardening` in `dumpsys audio` / logcat.
+
+The same round fixed **"Auch spielen, wenn stumm" doing nothing** for
+notifications bound to the phone's volume: a muted phone reports the
+notification slider at zero, and `playbackVolume` turned that into a skipped
+sound. With `ringerMuted` and a zero slider it now takes the alarm slider.
+
 ### Reading a task's name aloud (step 28)
 
 `UserSetup.taskAnnouncement` chooses between the mp3s and the device's speech

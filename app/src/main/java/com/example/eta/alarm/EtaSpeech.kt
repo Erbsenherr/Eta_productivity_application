@@ -55,7 +55,12 @@ object EtaSpeech {
     /** Sentences still being read, each with the audio focus it holds. */
     private val speaking = ConcurrentHashMap<String, Utterance>()
 
-    private class Utterance(val done: CompletableDeferred<Unit>, val focus: Any?, val holdsVolume: Boolean)
+    private class Utterance(
+        val done: CompletableDeferred<Unit>,
+        val focus: Any?,
+        val holdsVolume: Boolean,
+        val releaseHold: () -> Unit,
+    )
 
     /**
      * Reads [text] out. False when it could not — no speech engine, or one that
@@ -76,12 +81,24 @@ object EtaSpeech {
         val tts = engine
         if (!available || tts == null) return false
 
-        val audio: AudioManager? = app.getSystemService()
         val id = UUID.randomUUID().toString()
+        // Android 17 silences the background: the sentence is read inside
+        // AudioHold. Whether that reaches the engine, another app's process,
+        // is for the phone to show; a hold that does not come in time is not
+        // waited for.
+        val held = CompletableDeferred<() -> Unit>()
+        AudioHold.run(app, "speech:$id") { release -> if (!held.complete(release)) release() }
+        val releaseHold = withTimeoutOrNull(BIND_TIMEOUT) { held.await() } ?: {
+            held.cancel()
+            Unit
+        }
+
+        val audio: AudioManager? = app.getSystemService()
         val utterance = Utterance(
             done = CompletableDeferred(),
             focus = audio?.let { EtaSound.requestFocus(it) },
             holdsVolume = volume != null,
+            releaseHold = releaseHold,
         )
         speaking[id] = utterance
         if (volume != null) AlarmStreamVolume.acquire(app, id.hashCode(), volume)
@@ -134,6 +151,7 @@ object EtaSpeech {
         val audio: AudioManager? = app.getSystemService()
         if (audio != null && utterance.focus != null) EtaSound.abandonFocus(audio, utterance.focus)
         if (utterance.holdsVolume) AlarmStreamVolume.release(id.hashCode())
+        utterance.releaseHold()
         utterance.done.complete(Unit)
     }
 }

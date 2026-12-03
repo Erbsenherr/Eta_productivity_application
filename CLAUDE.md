@@ -58,8 +58,8 @@ app and a force-stop land in the middle of whatever they are testing. It was
 used once, to find and confirm the settings crash of step 44 (the crash buffer,
 `adb logcat -b crash -d`, named the line); that is the whole of what has been
 seen: the settings tab opens, its Design and Navigation pages draw, and the menu
-keeps its scroll position. Everything else is still verified by compilation, the unit suite (803 tests
-as of step 60), `assembleRelease` and `lint` — and the sounds not at all: channel
+keeps its scroll position. Everything else is still verified by compilation, the unit suite (804 tests
+as of step 61), `assembleRelease` and `lint` — and the sounds not at all: channel
 setup, stream choice and whether an alarm really fires can only be judged on
 hardware. Assume that of every screen, colour and sound described below unless it
 says otherwise, and check them on the phone before trusting them.
@@ -386,7 +386,7 @@ convenience, not a guarantee. A cross-reference like "see *The Heute tab*" or
 | `contracts.md` | *Contracts and the evening settlement*, *Breaking a contract without giving it up (step 17)* — with the two kept weeks that put it back into force (step 33) —, *Contracts can be changed once (step 11)* |
 | `lists.md` | *The "Smart toDos" (Listen) tab* |
 | `streak-reevaluation.md` | *The streak, and what keeps a day honest*, *Reevaluation: every block answered before moving on* |
-| `alarms.md` | *The planning alarm, and why one can be silent*, *Sounds, and the alarms that announce a task*, *Reading a task's name aloud (step 28)*, *The wake alarm* |
+| `alarms.md` | *The planning alarm, and why one can be silent*, *Android 17 silences a sound played from the background (step 61)* (`AudioHold`, `AudioHoldService`), *Sounds, and the alarms that announce a task*, *Reading a task's name aloud (step 28)*, *The wake alarm* |
 | `week-planning.md` | *The weekly planning phase*, *The week list, and taking on new goals* |
 | `day-planner.md` | *The day planner*, *A block that brings its own margins*, *The third revolver: Pause (step 29)* |
 | `ui-foundation.md` | *UI: Foundation only*, *Navigation: tabs and flows* |
@@ -531,7 +531,7 @@ Regelwerk · 54. Four bugfixes, help for a conflict, and Ultra-High ·
 57. A rule broken, and what follows · 58. The Wochenrückblick, and the
 Punkte-Balancing · 59. Graded sleep points, "Stand setzen", affirmations,
 and "Sich der Task verschreiben" · 60. Container-Tasks, blocks side by side,
-a rule's evaluation cycle, and snoozes.
+a rule's evaluation cycle, and snoozes · 61. Sounds again on Android 17.
 
 **The list is finished**; what follows are rounds of real use, each written up from an
 `update.txt` in the repo root. Every screen the concept names exists. Steps 11–14 and
